@@ -1,0 +1,1720 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Cargill Freight Processing API",
+    "version": "1.0.0",
+    "description": "Read-only REST API over the Cargill payment-processing invoices (GP, SJO, ROSPBU).\nInvoices can only be read; users and team membership (access control) can be managed.\n\n**Auth**: call `POST /auth/login`, then click **Authorize** and paste the returned `token`.\nDemo users (password `password`): `admin@cargill.com` (Admin), `GP.user@cargill.com`, `sjo.user@cargill.com`, `rospbu.user@cargill.com`.\n\n**Errors** are `{ \"message\": \"...\" }`; validation errors also carry `details`.\nDatabase function errors map CA400 → 400, CA404 → 404, CA409 → 409.\n\n[Download this OpenAPI JSON](/api/docs/openapi.json?download=1)"
+  },
+  "servers": [
+    {
+      "url": "/api",
+      "description": "This server"
+    }
+  ],
+  "tags": [
+    {
+      "name": "System"
+    },
+    {
+      "name": "Auth",
+      "description": "Login screen"
+    },
+    {
+      "name": "Invoices",
+      "description": "Invoices grid and Invoice Detail (read only)"
+    },
+    {
+      "name": "Files",
+      "description": "Signed attachment downloads (no bearer token)"
+    },
+    {
+      "name": "App Config",
+      "description": "Team Assignment (admin only)"
+    },
+    {
+      "name": "Users",
+      "description": "Admin > Users: user access management (admin only)"
+    },
+    {
+      "name": "Lookups",
+      "description": "Invoice statuses"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "summary": "Service and database health",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database unreachable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/docs/openapi.json": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "summary": "This OpenAPI document",
+        "security": [],
+        "parameters": [
+          {
+            "name": "download",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            },
+            "description": "Send as a file attachment"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Sign in with email or short username",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "501": {
+            "description": "Azure AD sign-in not configured (isAD = true)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/apps/{appId}/invoices": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/AppId"
+        }
+      ],
+      "get": {
+        "tags": [
+          "Invoices"
+        ],
+        "summary": "Invoices of one app (newest reception date first)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Search"
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "ALL",
+              "enum": [
+                "ALL",
+                "Pending",
+                "Approved",
+                "Processed",
+                "Rejected"
+              ]
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/PageMeta"
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "data"
+                      ],
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/InvoiceListItem"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          }
+        }
+      }
+    },
+    "/invoices/{invoiceId}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/InvoiceId"
+        }
+      ],
+      "get": {
+        "tags": [
+          "Invoices"
+        ],
+        "summary": "Invoice Detail (header, attachments, line items, CCPPs)",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          }
+        }
+      }
+    },
+    "/files/attachments/{id}": {
+      "get": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "Download / preview an attachment via a signed URL",
+        "security": [],
+        "description": "Use the `url` values returned by the invoice endpoints; links expire (FILE_URL_TTL_SECONDS).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "expires",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Unix time (seconds)"
+          },
+          {
+            "name": "sig",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "download",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Any value forces a download"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          }
+        }
+      }
+    },
+    "/apps/{appId}/config": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/AppId"
+        }
+      ],
+      "get": {
+        "tags": [
+          "App Config"
+        ],
+        "summary": "Teams and paged team members of one app",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "ALL"
+            },
+            "example": "Reception Team"
+          },
+          {
+            "$ref": "#/components/parameters/Search"
+          },
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppConfigResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          }
+        }
+      }
+    },
+    "/apps/{appId}/config/members": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/AppId"
+        }
+      ],
+      "post": {
+        "tags": [
+          "App Config"
+        ],
+        "summary": "Add a team member",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddMemberRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/TeamMember"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "App Config"
+        ],
+        "summary": "Remove team members (ids of other apps are ignored)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoveMembersRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "count": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          }
+        }
+      }
+    },
+    "/users": {
+      "get": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Users (newest first)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Search"
+          },
+          {
+            "name": "appFilter",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "ALL"
+            },
+            "example": "GP"
+          },
+          {
+            "name": "roleFilter",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "ALL",
+              "enum": [
+                "ALL",
+                "Admin",
+                "User"
+              ]
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/PageMeta"
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "data"
+                      ],
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/User"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Create a user (\"Add New User\")",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateUserRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserEnvelope"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          }
+        }
+      }
+    },
+    "/users/{id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/UserId"
+        }
+      ],
+      "put": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Update name / email / role / status / assigned apps",
+        "description": "`assignedApps`, when sent, replaces the current assignments. You cannot suspend or demote yourself.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateUserRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserEnvelope"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Delete a user",
+        "description": "Invoices they created and their team memberships are kept (unlinked). You cannot delete yourself.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          }
+        }
+      }
+    },
+    "/users/{id}/status": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/UserId"
+        }
+      ],
+      "patch": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Activate / suspend; omitting status flips the current one",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "Active",
+                      "Suspended"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserEnvelope"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          }
+        }
+      }
+    },
+    "/lookups": {
+      "get": {
+        "tags": [
+          "Lookups"
+        ],
+        "summary": "Active invoice statuses",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Lookups"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Token from POST /auth/login"
+      }
+    },
+    "parameters": {
+      "AppId": {
+        "name": "appId",
+        "in": "path",
+        "required": true,
+        "description": "App route slug",
+        "schema": {
+          "type": "string",
+          "example": "GP",
+          "enum": [
+            "GP",
+            "gpp",
+            "gp-tool",
+            "freight-processing",
+            "sjo",
+            "sjo-invoice-processing",
+            "sjo-index-processing",
+            "rospbu",
+            "rospbu-invoice-report"
+          ]
+        }
+      },
+      "InvoiceId": {
+        "name": "invoiceId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "example": "INV-GP-1015"
+        }
+      },
+      "UserId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "Search": {
+        "name": "search",
+        "in": "query",
+        "schema": {
+          "type": "string"
+        },
+        "description": "Case-insensitive \"contains\" match"
+      },
+      "Page": {
+        "name": "page",
+        "in": "query",
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1
+        },
+        "description": "Clamped to the last page"
+      },
+      "Limit": {
+        "name": "limit",
+        "in": "query",
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 5
+        }
+      }
+    },
+    "responses": {
+      "Error400": {
+        "description": "Invalid request",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error401": {
+        "description": "Missing, invalid or expired token",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error403": {
+        "description": "Not allowed for this user / application",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error404": {
+        "description": "Not found",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error409": {
+        "description": "Conflict (duplicate, daily limit, ...)",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "properties": {
+          "message": {
+            "type": "string",
+            "example": "Invoice id(s) already exist: INV-GP-1015"
+          },
+          "details": {
+            "type": "object"
+          }
+        }
+      },
+      "Health": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "degraded"
+            ]
+          },
+          "database": {
+            "type": "string",
+            "enum": [
+              "up",
+              "down"
+            ]
+          }
+        }
+      },
+      "PageMeta": {
+        "type": "object",
+        "required": [
+          "totalItems",
+          "totalPages",
+          "page",
+          "limit"
+        ],
+        "properties": {
+          "totalItems": {
+            "type": "integer"
+          },
+          "totalPages": {
+            "type": "integer"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "limit": {
+            "type": "integer"
+          }
+        }
+      },
+      "LoginRequest": {
+        "type": "object",
+        "required": [
+          "username",
+          "password"
+        ],
+        "properties": {
+          "username": {
+            "type": "string",
+            "example": "admin@cargill.com"
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "example": "password"
+          },
+          "isAD": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "LoginResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "username": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "user"
+            ]
+          },
+          "assignedApps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "GP",
+              "sjo"
+            ]
+          },
+          "token": {
+            "type": "string"
+          }
+        }
+      },
+      "PdfAttachment": {
+        "type": "object",
+        "nullable": true,
+        "properties": {
+          "fileName": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "mimetype": {
+            "type": "string"
+          }
+        }
+      },
+      "InvoiceListItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "INV-GP-1015"
+          },
+          "appId": {
+            "type": "string",
+            "example": "GP"
+          },
+          "receptionDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "emailReceptionDate": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-07-09 09:30 AM"
+          },
+          "invoice1a": {
+            "type": "string",
+            "nullable": true
+          },
+          "invoice2a": {
+            "type": "string",
+            "nullable": true
+          },
+          "countryStation": {
+            "type": "string",
+            "nullable": true,
+            "example": "ARG - Rosario Port"
+          },
+          "vendorName": {
+            "type": "string"
+          },
+          "cuit": {
+            "type": "string",
+            "example": "30-50001234-9"
+          },
+          "status": {
+            "type": "string",
+            "maxLength": 20,
+            "example": "Pending",
+            "description": "A status code from GET /lookups; matched case-insensitively"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^\\d+\\.\\d{2}$",
+            "example": "15000.00"
+          },
+          "pdfFileName": {
+            "type": "string",
+            "nullable": true
+          },
+          "pdfUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "Signed, short-lived URL"
+          },
+          "pdfAttachment": {
+            "$ref": "#/components/schemas/PdfAttachment"
+          }
+        }
+      },
+      "Attachment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "Signed, short-lived URL"
+          },
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "type": {
+            "type": "string",
+            "example": "application/pdf"
+          },
+          "size": {
+            "type": "string",
+            "nullable": true,
+            "example": "245 KB"
+          },
+          "category": {
+            "type": "string",
+            "example": "Invoice Document"
+          },
+          "isPrimary": {
+            "type": "boolean"
+          },
+          "uploadedAt": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "LineItem": {
+        "type": "object",
+        "description": "Spanish keys match the Invoice Overview table",
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "nullable": true
+          },
+          "descripcion": {
+            "type": "string",
+            "nullable": true
+          },
+          "cantidad": {
+            "type": "string"
+          },
+          "uMedida": {
+            "type": "string",
+            "nullable": true
+          },
+          "precioUnit": {
+            "type": "string",
+            "pattern": "^\\d+\\.\\d{2}$",
+            "example": "15000.00"
+          },
+          "bonif": {
+            "type": "string",
+            "pattern": "^\\d+\\.\\d{2}$",
+            "example": "15000.00"
+          },
+          "subtotal": {
+            "type": "string",
+            "pattern": "^\\d+\\.\\d{2}$",
+            "example": "15000.00"
+          },
+          "alicuotaIVA": {
+            "type": "string",
+            "example": "21%"
+          },
+          "subtotalConIVA": {
+            "type": "string",
+            "pattern": "^\\d+\\.\\d{2}$",
+            "example": "15000.00"
+          }
+        }
+      },
+      "Ccpp": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "producto": {
+            "type": "string"
+          },
+          "emitDocLegal": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string"
+          },
+          "valor": {
+            "type": "string",
+            "nullable": true
+          },
+          "km": {
+            "type": "string",
+            "nullable": true
+          },
+          "toneladas": {
+            "type": "string",
+            "nullable": true
+          },
+          "tarifaUnitaria": {
+            "type": "string",
+            "nullable": true
+          },
+          "kmFc": {
+            "type": "string",
+            "nullable": true
+          },
+          "toneladasFc": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "SourceEmail": {
+        "type": "object",
+        "description": "Email the invoice PDF was received through",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "messageId": {
+            "type": "string",
+            "nullable": true
+          },
+          "fromName": {
+            "type": "string",
+            "nullable": true
+          },
+          "fromAddress": {
+            "type": "string",
+            "example": "facturacion@molinosagro.example"
+          },
+          "to": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cc": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "subject": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string",
+            "description": "Plain text"
+          },
+          "receivedAt": {
+            "type": "string",
+            "nullable": true,
+            "example": "09/07/2026 09:30"
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Attachment"
+            }
+          }
+        }
+      },
+      "InvoiceDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/InvoiceListItem"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "formattedInvoiceId": {
+                "type": "string",
+                "example": "#IN-GP-1015"
+              },
+              "applicationCode": {
+                "type": "string"
+              },
+              "firstInvoiceNumber": {
+                "type": "string",
+                "nullable": true
+              },
+              "secondInvoiceNumber": {
+                "type": "string",
+                "nullable": true
+              },
+              "vendorLegalName": {
+                "type": "string"
+              },
+              "invoiceDate": {
+                "type": "string",
+                "format": "date",
+                "nullable": true
+              },
+              "expiryDays": {
+                "type": "string",
+                "nullable": true,
+                "example": "15 Days"
+              },
+              "invoiceExpiryDate": {
+                "type": "string",
+                "nullable": true,
+                "example": "17/07/2026 18:07"
+              },
+              "supportTeam": {
+                "type": "boolean"
+              },
+              "preSettlementNumber": {
+                "type": "string",
+                "nullable": true
+              },
+              "creditNote": {
+                "type": "boolean"
+              },
+              "invoiceSubtotal": {
+                "type": "string",
+                "pattern": "^\\d+\\.\\d{2}$",
+                "example": "15000.00"
+              },
+              "invoiceSubtotalWithTax": {
+                "type": "string",
+                "pattern": "^\\d+\\.\\d{2}$",
+                "example": "15000.00",
+                "nullable": true
+              },
+              "invoiceNumber": {
+                "type": "string",
+                "example": "IN-GP-1015"
+              },
+              "emailReceptionDateTime": {
+                "type": "string",
+                "nullable": true,
+                "example": "21/09/2026 12:09"
+              },
+              "process": {
+                "$ref": "#/components/schemas/NamedRef"
+              },
+              "origin": {
+                "$ref": "#/components/schemas/NamedRef"
+              },
+              "destination": {
+                "$ref": "#/components/schemas/NamedRef"
+              },
+              "stage": {
+                "$ref": "#/components/schemas/NamedRef",
+                "description": "Current team (queue)"
+              },
+              "assignedUser": {
+                "$ref": "#/components/schemas/NamedRef"
+              },
+              "claimNumber": {
+                "type": "string",
+                "pattern": "^\\d+\\.\\d{2}$",
+                "example": "15000.00"
+              },
+              "additionalInfo": {
+                "type": "string",
+                "nullable": true
+              },
+              "filenetId": {
+                "type": "string",
+                "nullable": true
+              },
+              "attachments": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Attachment"
+                }
+              },
+              "lineItems": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/LineItem"
+                }
+              },
+              "ccpps": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Ccpp"
+                }
+              },
+              "sourceEmail": {
+                "$ref": "#/components/schemas/SourceEmail",
+                "nullable": true
+              }
+            }
+          }
+        ]
+      },
+      "TeamMember": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "alias": {
+            "type": "string"
+          },
+          "team": {
+            "type": "string",
+            "example": "Reception Team"
+          }
+        }
+      },
+      "AppConfigResponse": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PageMeta"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "appId": {
+                "type": "string"
+              },
+              "teams": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "users": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/TeamMember"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "AddMemberRequest": {
+        "type": "object",
+        "required": [
+          "name",
+          "email"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "alias": {
+            "type": "string",
+            "description": "Defaults to the name lower-cased without spaces"
+          },
+          "team": {
+            "type": "string",
+            "default": "Reception Team"
+          }
+        }
+      },
+      "RemoveMembersRequest": {
+        "type": "object",
+        "required": [
+          "ids"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 500,
+            "items": {
+              "type": "integer"
+            }
+          }
+        }
+      },
+      "User": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "username": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "Admin",
+              "User"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "Active",
+              "Suspended"
+            ]
+          },
+          "authProvider": {
+            "type": "string",
+            "enum": [
+              "LOCAL",
+              "AD"
+            ]
+          },
+          "assignedApps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "GP",
+              "sjo"
+            ]
+          }
+        }
+      },
+      "UserEnvelope": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/User"
+          }
+        }
+      },
+      "CreateUserRequest": {
+        "type": "object",
+        "required": [
+          "name",
+          "email"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "username": {
+            "type": "string",
+            "description": "Defaults to the email"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "Admin",
+              "User"
+            ],
+            "default": "User",
+            "description": "Case-insensitive"
+          },
+          "authProvider": {
+            "type": "string",
+            "enum": [
+              "LOCAL",
+              "AD"
+            ],
+            "default": "AD"
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "minLength": 8,
+            "description": "Required for LOCAL users"
+          },
+          "assignedApps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": [],
+            "example": [
+              "GP",
+              "sjo"
+            ]
+          }
+        }
+      },
+      "UpdateUserRequest": {
+        "type": "object",
+        "minProperties": 1,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "Admin",
+              "User"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "Active",
+              "Suspended"
+            ]
+          },
+          "assignedApps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "Lookups": {
+        "type": "object",
+        "properties": {
+          "statuses": {
+            "type": "array",
+            "description": "Active statuses in workflow order",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "color": {
+                  "$ref": "#/components/schemas/StatusColor"
+                }
+              }
+            }
+          }
+        }
+      },
+      "NamedRef": {
+        "type": "object",
+        "nullable": true,
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "StatusColor": {
+        "type": "string",
+        "enum": [
+          "warning",
+          "info",
+          "success",
+          "danger",
+          "neutral"
+        ],
+        "description": "Status pill style"
+      }
+    }
+  }
+}
