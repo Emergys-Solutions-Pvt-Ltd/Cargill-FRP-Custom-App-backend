@@ -16,7 +16,8 @@ import { getConfig } from "./config/env.config.js";
 const app: Express = express();
 
 app.use(express.json());
-app.use(cors({ origin: [...getConfig().corsOrigins] }));
+// app.use(cors({ origin: [...getConfig().corsOrigins] }));
+app.use(cors());
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(
   pinoHttp({
