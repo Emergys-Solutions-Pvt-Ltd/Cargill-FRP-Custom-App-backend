@@ -4,6 +4,8 @@ export interface DbConfig {
   readonly user: string;
   readonly password: string;
   readonly database: string;
+  /** TLS to Postgres; on unless DB_SSL=false (local Postgres usually has SSL off). */
+  readonly ssl: boolean;
 }
 
 export interface AppConfig {
@@ -63,6 +65,7 @@ const validateEnv = (): AppConfig => {
     user: env.DB_USERNAME,
     password: env.DB_PASSWORD,
     database: env.DB_NAME,
+    ssl: (env.DB_SSL ?? "true").trim().toLowerCase() !== "false",
   });
 
   return Object.freeze({

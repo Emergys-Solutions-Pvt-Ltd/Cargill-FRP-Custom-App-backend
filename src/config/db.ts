@@ -19,7 +19,7 @@ export const getPool = (): pg.Pool => {
       user: config.db.user,
       password: config.db.password,
       database: config.db.database,
-      ssl: { rejectUnauthorized: false },
+      ssl: config.db.ssl ? { rejectUnauthorized: false } : false,
     });
 
     pool.on("error", (err) => {
