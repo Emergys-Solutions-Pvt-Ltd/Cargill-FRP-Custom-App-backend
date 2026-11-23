@@ -41,7 +41,8 @@ const EDIT_USER_ERRORS: Record<EditUserError, MessageConfig> = {
 export const addUser = handler<AddUserBody>(async (req, res) => {
   const { roleCode, userName, email, phoneNo } = req.body;
 
-  const createdBy = req.user?.userId || DEFAULT_ACTOR_ID;
+  // Set by authenticateJwt from the token's email claim.
+  const createdBy = req.user?.email || "test@gmail.com";
 
   const result = await addUserService({ role: roleCode, userName, email, phoneNo, createdBy });
 

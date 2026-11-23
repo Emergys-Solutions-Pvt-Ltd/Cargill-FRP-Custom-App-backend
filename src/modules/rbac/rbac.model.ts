@@ -27,7 +27,7 @@ export const addUserModel = async ({
     // Single statement: inserts only when no user has this email (case-insensitive).
     const result = await getPool().query<{ userGuid: string }>(
       `INSERT INTO ${rbacSchema}.app_user (user_name, email, phone_no, role, created_by)
-       SELECT $1::varchar, $2::varchar, $3::varchar, $4::varchar, $5::bigint
+       SELECT $1::varchar, $2::varchar, $3::varchar, $4::varchar, $5::varchar
        WHERE NOT EXISTS (
          SELECT 1 FROM ${rbacSchema}.app_user WHERE LOWER(email) = LOWER($2::varchar)
        )

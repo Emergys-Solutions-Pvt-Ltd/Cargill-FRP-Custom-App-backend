@@ -32,7 +32,8 @@ export interface AddUserInput {
   userName: string;
   email: string;
   phoneNo: string;
-  createdBy: Id;
+  /** Email of the signed-in user (req.user.email). */
+  createdBy: string;
 }
 
 export interface DepartmentFilterInput {
