@@ -46,7 +46,8 @@ export interface EditUserInput {
   roleCode?: string | undefined;
   phoneNo?: string | undefined;
   workLocation?: string | undefined;
-  updatedBy: Id;
+  /** Email of the signed-in user (req.user.email). */
+  updatedBy: string;
 }
 
 export interface UserOverviewRow {

@@ -16,9 +16,6 @@ import type {
 const handler = <Body>(...args: Parameters<typeof asyncWrapper<ParamsDictionary, unknown, Body>>) =>
   asyncWrapper<ParamsDictionary, unknown, Body>(...args);
 
-/** Fallback audit user id — the JWT flow does not populate req.user.userId. */
-const DEFAULT_ACTOR_ID = 1;
-
 // ─── Error code → response message maps (exhaustive by type) ───────────────────
 
 const ADD_USER_ERRORS: Record<AddUserError, MessageConfig> = {
@@ -71,7 +68,9 @@ export const getUsers = handler<DepartmentFilterBody>(async (req, res) => {
 export const editUser = handler<EditUserBody>(async (req, res) => {
   const { userId, userName, roleCode, phoneNo, workLocation } = req.body;
 
-  const updatedBy = req.user?.userId || DEFAULT_ACTOR_ID;
+  // Audit email of the caller, set by authenticateJwt from the token's email claim.
+  const updatedBy = req.user?.email;
+  if (!updatedBy) return res.sendResponse(MESSAGES.unauthorized);
 
   const result = await editUserService({
     userId,
