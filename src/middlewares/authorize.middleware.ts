@@ -113,7 +113,7 @@ export const clearRoleCache = (email: string): void => {
  *
  * @example
  * router.post("/add-user", authenticateJwt, authorize("sysadmin"), addUser);
- * router.post("/get-data", authenticateJwt, authorize("user", "superuser"), getTickets);
+ * router.post("/get-data", authenticateJwt, authorize("user"), getTickets);
  */
 export const authorize = (...allowedRoles: string[]): RequestHandler => {
   // Pre-lowercase the allowed list once at definition time (not per request)

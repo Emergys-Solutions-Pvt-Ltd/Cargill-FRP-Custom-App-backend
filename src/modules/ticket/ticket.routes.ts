@@ -23,7 +23,7 @@ const router: Router = Router();
 
 const ROLES = {
   ADMIN: ["sysadmin"],
-  NON_ADMIN: ["user", "superuser"],
+  NON_ADMIN: ["user"],
 } as const;
 
 /**

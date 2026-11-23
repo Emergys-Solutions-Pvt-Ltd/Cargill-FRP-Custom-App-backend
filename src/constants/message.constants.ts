@@ -220,12 +220,7 @@ export const MESSAGES = {
   invalidQueuesForUser: {
     statusFlag: false,
     statusCode: 422,
-    messageText: "One or more queues are invalid or not accessible via the user's Superuser.",
-  },
-  notSuperuser: {
-    statusFlag: false,
-    statusCode: 422,
-    messageText: "Groups can only be assigned to Superusers.",
+    messageText: "One or more queues are invalid or not accessible via the user's group.",
   },
   s3SignedUrl: {
     statusFlag: true,
