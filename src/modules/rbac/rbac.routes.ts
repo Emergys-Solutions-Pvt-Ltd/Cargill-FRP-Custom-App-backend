@@ -25,12 +25,13 @@ const ROLES = {
  *         application/json:
  *           schema:
  *             type: object
- *             required: [roleCode, userName, email, departmentId]
+ *             required: [roleCode, userName, email, phoneNo]
  *             properties:
  *               roleCode:
  *                 type: string
- *                 enum: [SYSADMIN, USER]
- *                 example: "USER"
+ *                 enum: [sysadmin, user]
+ *                 description: Case-insensitive; stored lowercase. Any other value is rejected.
+ *                 example: "user"
  *               userName:
  *                 type: string
  *                 example: "John Doe"
@@ -40,23 +41,11 @@ const ROLES = {
  *                 example: "john.doe@example.com"
  *               phoneNo:
  *                 type: string
- *                 example: "+1234567890"
- *               departmentId:
- *                 type: integer
- *                 example: 1
- *               assignedGroupIds:
- *                 type: array
- *                 items:
- *                   type: integer
- *                 example: [1]
- *               assignedQueueIds:
- *                 type: array
- *                 items:
- *                   type: integer
- *                 example: [1, 2]
+ *                 pattern: '^\+?[0-9]{7,15}$'
+ *                 example: "9876543210"
  *     responses:
  *       200:
- *         description: User created
+ *         description: User created — returns { userGuid }
  *         content:
  *           application/json:
  *             schema:

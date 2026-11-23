@@ -1,4 +1,4 @@
-import { addAdminModel, addUserModel, editUserModel, getUsersOverviewModel } from "./rbac.model.js";
+import { addUserModel, editUserModel, getUsersOverviewModel } from "./rbac.model.js";
 import type {
   AddUserInput,
   AddUserResult,
@@ -8,49 +8,9 @@ import type {
   UserOverview,
 } from "./rbac.types.js";
 
-/**
- * Creates a user.
- * - SYSADMIN → admin record only (no group/queue assignments).
- * - USER → regular flow with optional group/queue assignments.
- */
-export const addUserService = async ({
-  roleCode,
-  userName,
-  email,
-  phoneNo,
-  departmentId,
-  assignedGroupIds = [],
-  assignedQueueIds = [],
-  createdBy,
-}: AddUserInput): Promise<AddUserResult> => {
-  const role = roleCode.toLowerCase();
-
-  if (role === "sysadmin") {
-    return addAdminModel({
-      roleCode: "SysAdmin",
-      userName,
-      email,
-      phoneNo,
-      createdBy,
-      departmentId,
-    });
-  }
-
-  if (role === "user") {
-    return addUserModel({
-      roleCode,
-      userName,
-      email,
-      phoneNo,
-      departmentId,
-      assignedGroupIds,
-      assignedQueueIds,
-      createdBy,
-    });
-  }
-
-  return { error: "INVALID_ROLE" };
-};
+/** Creates a user (sysadmin or user) from the "Add New User" form. */
+export const addUserService = async (input: AddUserInput): Promise<AddUserResult> =>
+  addUserModel(input);
 
 /** Returns users for the overview table. */
 export const getUsersOverviewService = async ({

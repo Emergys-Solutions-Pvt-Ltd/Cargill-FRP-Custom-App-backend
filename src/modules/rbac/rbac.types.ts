@@ -4,19 +4,15 @@ import type { ErrorResult, Id } from "../../types/common.js";
 
 export type AssignableRoleCode = "SYSADMIN" | "USER";
 
+/** Values allowed in rbac.app_user.role (enforced by the chk_app_user_role DB constraint). */
+export type AppUserRole = "sysadmin" | "user";
+
+/** "Add New User" form — all fields required. Joi lowercases roleCode and email. */
 export interface AddUserBody {
-  roleCode: AssignableRoleCode;
+  roleCode: AppUserRole;
   userName: string;
   email: string;
-  phoneNo?: string;
-  departmentIds?: number[];
-  /**
-   * Not declared in `addUserSchema` (which declares `departmentIds`), so Joi strips it and it is
-   * always undefined at runtime. Kept for parity with the JS implementation.
-   */
-  departmentId?: Id;
-  assignedGroupIds?: number[];
-  assignedQueueIds?: number[];
+  phoneNo: string;
 }
 
 export interface DepartmentFilterBody {
@@ -32,22 +28,10 @@ export interface EditUserBody {
 }
 
 export interface AddUserInput {
-  roleCode: string;
+  role: AppUserRole;
   userName: string;
   email: string;
-  phoneNo?: string | undefined;
-  departmentId?: Id | undefined;
-  assignedGroupIds?: Id[];
-  assignedQueueIds?: Id[];
-  createdBy: Id;
-}
-
-export interface AddAdminInput {
-  roleCode: string;
-  userName: string;
-  email: string;
-  phoneNo?: string | undefined;
-  departmentId?: Id | undefined;
+  phoneNo: string;
   createdBy: Id;
 }
 
@@ -81,9 +65,8 @@ export interface UserOverviewRow {
   totalCount: string;
 }
 
-export type AddUserError =
-  "EMAIL_EXISTS" | "INVALID_ROLE" | "TOO_MANY_GROUPS_FOR_USER" | "INVALID_QUEUES_FOR_USER";
-export type AddUserResult = { userId: string } | ErrorResult<AddUserError>;
+export type AddUserError = "EMAIL_EXISTS";
+export type AddUserResult = { userGuid: string } | ErrorResult<AddUserError>;
 
 export type EditUserError = "USER_NOT_FOUND" | "INVALID_ROLE" | "NO_CHANGES";
 export type EditUserResult = { userId: string } | ErrorResult<EditUserError>;

@@ -23,9 +23,6 @@ const DEFAULT_ACTOR_ID = 1;
 
 const ADD_USER_ERRORS: Record<AddUserError, MessageConfig> = {
   EMAIL_EXISTS: MESSAGES.userAlreadyExists,
-  INVALID_ROLE: MESSAGES.validationError,
-  INVALID_QUEUES_FOR_USER: MESSAGES.invalidQueuesForUser,
-  TOO_MANY_GROUPS_FOR_USER: MESSAGES.tooManyGroupsForUser,
 };
 
 const EDIT_USER_ERRORS: Record<EditUserError, MessageConfig> = {
@@ -38,35 +35,19 @@ const EDIT_USER_ERRORS: Record<EditUserError, MessageConfig> = {
 
 /**
  * POST /rbac/add-user
- * Body: { roleCode, userName, email, phoneNo?, departmentIds?, assignedGroupIds?, assignedQueueIds? }
+ * Body: { roleCode: "sysadmin" | "user", userName, email, phoneNo } — all required.
+ * Returns: { userGuid }
  */
 export const addUser = handler<AddUserBody>(async (req, res) => {
-  const {
-    roleCode,
-    userName,
-    email,
-    phoneNo,
-    departmentId,
-    assignedGroupIds = [], // USER → max 1
-    assignedQueueIds = [], // USER only → inserted into user_queue
-  } = req.body;
+  const { roleCode, userName, email, phoneNo } = req.body;
 
   const createdBy = req.user?.userId || DEFAULT_ACTOR_ID;
 
-  const result = await addUserService({
-    roleCode,
-    userName,
-    email,
-    phoneNo,
-    departmentId,
-    assignedGroupIds,
-    assignedQueueIds,
-    createdBy,
-  });
+  const result = await addUserService({ role: roleCode, userName, email, phoneNo, createdBy });
 
   if (isErrorResult<AddUserError>(result)) return res.sendResponse(ADD_USER_ERRORS[result.error]);
 
-  return res.sendResponse(MESSAGES.userAdded, { userId: result.userId });
+  return res.sendResponse(MESSAGES.userAdded, { userGuid: result.userGuid });
 });
 
 /**

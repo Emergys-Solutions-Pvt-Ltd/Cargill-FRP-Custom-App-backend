@@ -6,7 +6,6 @@ import type { MessageConfig } from "../../types/common.js";
 import asyncWrapper from "../../utils/asyncWrapper.js";
 import logger from "../../utils/logger.js";
 import getPreSignedUrl from "../../utils/s3Utils.js";
-import { getAllowedQueuesModel } from "../rbac/rbac.model.js";
 import {
   fetchFilterOptions,
   fetchServiceRequestFormDetails,
@@ -81,7 +80,7 @@ export const getTickets = handler<GetTicketsBody>(async (req, res) => {
   if (!(await isCallerUser(req, userId))) return res.sendResponse(MESSAGES.forbidden);
 
   // Inject allowed queues if not explicitly provided by UI
-  filters.queue = await getAllowedQueuesModel(userId!, roleCode!, filters.queue);
+  // filters.queue = await getAllowedQueuesModel(userId!, roleCode!, filters.queue);
 
   if (filters.queue.length === 0) {
     return res.sendResponse(MESSAGES.ticketsFetched, {
@@ -202,8 +201,8 @@ export const getFilterOptions = handler<GetFilterOptionsBody>(async (req, res) =
   if (!(await isCallerRole(req, roleCode))) return res.sendResponse(MESSAGES.forbidden);
   if (!(await isCallerUser(req, userId))) return res.sendResponse(MESSAGES.forbidden);
 
-  // Inject allowed queues if not explicitly provided by UI
-  filters.queue = await getAllowedQueuesModel(userId!, roleCode!, filters.queue);
+  // // Inject allowed queues if not explicitly provided by UI
+  // filters.queue = await getAllowedQueuesModel(userId!, roleCode!, filters.queue);
 
   if (filters.queue.length === 0) {
     return res.sendResponse(MESSAGES.filterOptionsFetched, EMPTY_FILTER_OPTIONS);
