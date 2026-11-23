@@ -23,12 +23,14 @@ const DEFAULT_ACTOR_ID = 1;
 
 const ADD_USER_ERRORS: Record<AddUserError, MessageConfig> = {
   EMAIL_EXISTS: MESSAGES.userAlreadyExists,
+  USER_NAME_EXISTS: MESSAGES.userNameAlreadyExists,
 };
 
 const EDIT_USER_ERRORS: Record<EditUserError, MessageConfig> = {
   USER_NOT_FOUND: MESSAGES.userNotFound,
   INVALID_ROLE: MESSAGES.validationError,
   NO_CHANGES: MESSAGES.validationError,
+  USER_NAME_EXISTS: MESSAGES.userNameAlreadyExists,
 };
 
 // ─── Handlers ──────────────────────────────────────────────────────────────────

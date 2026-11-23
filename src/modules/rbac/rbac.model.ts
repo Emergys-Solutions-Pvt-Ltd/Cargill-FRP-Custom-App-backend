@@ -10,9 +10,19 @@ import type {
   UserOverviewRow,
 } from "./rbac.types.js";
 
+/** Unique indexes on app_user (case-insensitive ones are on LOWER(column)). */
+const EMAIL_UNIQUE = new Set(["uq_app_user_email", "uq_app_user_email_ci"]);
+const USER_NAME_UNIQUE = "uq_app_user_user_name_ci";
+
+/** Name of the violated unique constraint for a pg unique_violation (23505), else undefined. */
+const uniqueViolation = (err: unknown): string | undefined => {
+  const e = err as { code?: string; constraint?: string };
+  return e.code === "23505" ? e.constraint : undefined;
+};
+
 /**
  * Inserts a user into app_user. user_guid and created_at come from column defaults.
- * Returns EMAIL_EXISTS if the email is already taken (case-insensitive).
+ * Email and user_name are unique case-insensitively, enforced by the DB indexes above.
  */
 export const addUserModel = async ({
   role,
@@ -24,20 +34,17 @@ export const addUserModel = async ({
   const { rbacSchema } = getConfig();
 
   try {
-    // Single statement: inserts only when no user has this email (case-insensitive).
     const result = await getPool().query<{ userGuid: string }>(
       `INSERT INTO ${rbacSchema}.app_user (user_name, email, phone_no, role, created_by)
-       SELECT $1::varchar, $2::varchar, $3::varchar, $4::varchar, $5::varchar
-       WHERE NOT EXISTS (
-         SELECT 1 FROM ${rbacSchema}.app_user WHERE LOWER(email) = LOWER($2::varchar)
-       )
+       VALUES ($1, $2, $3, $4, $5)
        RETURNING user_guid AS "userGuid"`,
       [userName, email, phoneNo, role, createdBy],
     );
-    return result.rows[0] ?? { error: "EMAIL_EXISTS" };
+    return result.rows[0]!;
   } catch (err) {
-    // Concurrent insert of the same email → uq_app_user_email violation
-    if ((err as { code?: string }).code === "23505") return { error: "EMAIL_EXISTS" };
+    const constraint = uniqueViolation(err);
+    if (constraint && EMAIL_UNIQUE.has(constraint)) return { error: "EMAIL_EXISTS" };
+    if (constraint === USER_NAME_UNIQUE) return { error: "USER_NAME_EXISTS" };
     throw err;
   }
 };
@@ -187,16 +194,21 @@ export const editUserModel = async ({
     params.push(updatedBy);
     setClauses.push(`updated_at = CURRENT_TIMESTAMP`);
 
-    // 4. Execute update
+    // 4. Execute update (user_name is unique, case-insensitive)
     params.push(userId);
-    const result = await client.query<{ userId: string }>(
-      `UPDATE ${rbacSchema}.app_user
-       SET    ${setClauses.join(", ")}
-       WHERE  user_id = $${idx}
-       RETURNING user_id AS "userId"`,
-      params,
-    );
-
-    return { userId: result.rows[0]!.userId };
+    try {
+      const result = await client.query<{ userId: string }>(
+        `UPDATE ${rbacSchema}.app_user
+         SET    ${setClauses.join(", ")}
+         WHERE  user_id = $${idx}
+         RETURNING user_id AS "userId"`,
+        params,
+      );
+      return { userId: result.rows[0]!.userId };
+    } catch (err) {
+      // Returning an error result makes withTransaction roll back the aborted transaction.
+      if (uniqueViolation(err) === USER_NAME_UNIQUE) return { error: "USER_NAME_EXISTS" };
+      throw err;
+    }
   });
 };

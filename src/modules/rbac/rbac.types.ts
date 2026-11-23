@@ -66,10 +66,10 @@ export interface UserOverviewRow {
   totalCount: string;
 }
 
-export type AddUserError = "EMAIL_EXISTS";
+export type AddUserError = "EMAIL_EXISTS" | "USER_NAME_EXISTS";
 export type AddUserResult = { userGuid: string } | ErrorResult<AddUserError>;
 
-export type EditUserError = "USER_NOT_FOUND" | "INVALID_ROLE" | "NO_CHANGES";
+export type EditUserError = "USER_NOT_FOUND" | "INVALID_ROLE" | "NO_CHANGES" | "USER_NAME_EXISTS";
 export type EditUserResult = { userId: string } | ErrorResult<EditUserError>;
 
 export interface UserOverview {

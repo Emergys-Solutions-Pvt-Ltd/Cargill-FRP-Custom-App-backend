@@ -66,6 +66,11 @@ export const MESSAGES = {
     statusCode: 409,
     messageText: "user already exists.",
   },
+  userNameAlreadyExists: {
+    statusFlag: false,
+    statusCode: 409,
+    messageText: "User name already exists.",
+  },
   deptAdminAlreadyExists: {
     statusFlag: false,
     statusCode: 409,
