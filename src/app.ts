@@ -1,51 +1,65 @@
-import express from 'express';
-import cors from 'cors';
-import helmet from 'helmet';
-import morgan from 'morgan';
-import { env } from './config/env.js';
-import { pool } from './db/pool.js';
-import { authenticate } from './middleware/auth.js';
-import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
-import authRoutes from './modules/auth/auth.routes.js';
-import appsRoutes from './modules/apps/apps.routes.js';
-import invoicesRoutes from './modules/invoices/invoices.routes.js';
-import usersRoutes from './modules/users/users.routes.js';
-import lookupsRoutes from './modules/lookups/lookups.routes.js';
-import filesRoutes from './modules/files/files.routes.js';
-import docsRoutes from './docs/docs.routes.js';
+import { randomUUID } from "node:crypto";
+import express from "express";
+import type { Express } from "express";
+import cors from "cors";
+import helmet from "helmet";
+import { pinoHttp } from "pino-http";
+import swaggerUi from "swagger-ui-express";
+import apiRouter from "./routes/index.js";
+import errorHandler from "./middlewares/errorHandler.js";
+import { responseHelper } from "./middlewares/responseHelper.js";
+import logger from "./utils/logger.js";
+import { MESSAGES } from "./constants/message.constants.js";
+import { swaggerSpec } from "./config/swagger.js";
+import { getConfig } from "./config/env.config.js";
 
-export const createApp = () => {
-  const app = express();
+const app: Express = express();
 
-  app.disable('x-powered-by');
-  app.set('trust proxy', 1);
-  app.use(helmet({ crossOriginResourcePolicy: { policy: 'same-site' } }));
-  app.use(cors({ origin: env.corsOrigins, credentials: true }));
-  app.use(express.json({ limit: '2mb' }));
-  app.use(morgan(env.isProduction ? 'combined' : 'dev'));
+app.use(express.json());
+// app.use(cors({ origin: [...getConfig().corsOrigins] }));
+app.use(cors());
+app.use(helmet({ contentSecurityPolicy: false }));
+app.use(
+  pinoHttp({
+    logger,
+    genReqId: () => randomUUID(),
+    serializers: {
+      req: (req: { id: unknown; method: string; url: string }) => ({
+        reqId: req.id,
+        method: req.method,
+        url: req.url,
+      }),
+      res: (res: { statusCode: number }) => ({ statusCode: res.statusCode }),
+    },
+    customSuccessMessage: (req, res) => `${req.method} ${req.url} ${res.statusCode}`,
+  }),
+);
+app.use(responseHelper);
 
-  app.get('/api/health', async (_req, res) => {
-    try {
-      await pool.query('SELECT 1');
-      res.json({ status: 'ok', database: 'up' });
-    } catch {
-      res.status(503).json({ status: 'degraded', database: 'down' });
-    }
+app.use(
+  "/api-docs",
+  swaggerUi.serve,
+  swaggerUi.setup(swaggerSpec, {
+    customSiteTitle: "Cargil API Docs",
+    swaggerOptions: { persistAuthorization: true },
+  }),
+);
+
+app.use((_req, res, next) => {
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("Pragma", "no-cache");
+  next();
+});
+app.use("", apiRouter);
+
+// 404 — catch all unmatched routes, return JSON (not Express default HTML)
+app.use((_req, res) => {
+  res.status(MESSAGES.notFound.statusCode).json({
+    success: MESSAGES.notFound.statusFlag,
+    message: MESSAGES.notFound.messageText,
   });
+});
 
-  // Public
-  app.use('/api/docs', docsRoutes);
-  app.use('/api/auth', authRoutes);
-  app.use('/api/files', filesRoutes);
+app.use(errorHandler);
 
-  // Authenticated
-  app.use('/api/apps', authenticate, appsRoutes);
-  app.use('/api/invoices', authenticate, invoicesRoutes);
-  app.use('/api/users', authenticate, usersRoutes);
-  app.use('/api/lookups', authenticate, lookupsRoutes);
-
-  app.use(notFoundHandler);
-  app.use(errorHandler);
-
-  return app;
-};
+export default app;

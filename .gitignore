@@ -141,6 +141,3 @@ dist
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 .vite/
-
-# PDFs uploaded through the Invoice Details page (runtime data)
-storage/attachments/uploads/

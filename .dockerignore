@@ -1,16 +1,9 @@
-# Keep the build context small and secrets out of the image
 node_modules
-dist
+npm-debug.log
 .env
 .env.*
-!.env.example
-*.log
-coverage
-openapi.json
-Dockerfile
-docker-compose*.yml
-.dockerignore
 .git
-.vscode
-.vs
-storage/attachments/uploads
+.gitignore
+README.md
+dist
+coverage

@@ -1,42 +1,31 @@
-# syntax=docker/dockerfile:1
-# Cargill Freight Processing API (read only) - Node.js 22 / Express / TypeScript
-#   docker build -t cargill-invoice-viewer-api .
-#   docker run --env-file .env -p 4200:4200 cargill-invoice-viewer-api
+# Multi-stage Dockerfile for the TypeScript Express backend
 
-ARG NODE_VERSION=22
-
-# ---- build: compile TypeScript ----
-FROM node:${NODE_VERSION}-alpine AS build
+# Stage 1: Build (install all deps, compile TS -> dist/)
+FROM node:20-alpine AS build
 WORKDIR /app
-COPY package.json package-lock.json ./
+COPY package*.json ./
 RUN npm ci
-COPY tsconfig.json ./
+COPY tsconfig*.json ./
 COPY src ./src
 RUN npm run build
 
-# ---- deps: production dependencies only ----
-FROM node:${NODE_VERSION}-alpine AS deps
+# Stage 2: Production dependencies only
+FROM node:20-alpine AS dependencies
 WORKDIR /app
-COPY package.json package-lock.json ./
-RUN npm ci --omit=dev && npm cache clean --force
+COPY package*.json ./
+RUN npm ci --omit=dev
 
-# ---- runtime ----
-FROM node:${NODE_VERSION}-alpine AS runtime
-ENV NODE_ENV=production \
-    PORT=4200 \
-    STORAGE_DIR=storage/attachments
+# Stage 3: Production runner
+FROM node:20-alpine AS production
 WORKDIR /app
+ENV NODE_ENV=production
 
-COPY --from=deps  --chown=node:node /app/node_modules ./node_modules
-COPY --from=build --chown=node:node /app/dist ./dist
-COPY --chown=node:node package.json ./
-# Invoice PDFs referenced by invoice_attachments.storage_path (mount a volume here for real uploads)
-COPY --chown=node:node storage ./storage
+COPY --from=dependencies /app/node_modules ./node_modules
+COPY --from=build /app/dist ./dist
+COPY package*.json ./
 
 USER node
-EXPOSE 4200
 
-HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 \
-  CMD node -e "fetch('http://127.0.0.1:' + (process.env.PORT || 4200) + '/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+EXPOSE 3000
 
 CMD ["node", "dist/server.js"]
