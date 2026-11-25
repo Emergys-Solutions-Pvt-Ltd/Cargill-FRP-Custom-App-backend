@@ -237,6 +237,21 @@ export const MESSAGES = {
     statusCode: 200,
     messageText: "Logged out successfully.",
   },
+  invoiceDetailsFetched: {
+    statusFlag: true,
+    statusCode: 200,
+    messageText: "Invoice details fetched successfully.",
+  },
+  ccppFetched: {
+    statusFlag: true,
+    statusCode: 200,
+    messageText: "CCPP lines fetched successfully.",
+  },
+  invoiceNotFound: {
+    statusFlag: false,
+    statusCode: 404,
+    messageText: "Invoice not found.",
+  },
 } as const satisfies Record<string, MessageConfig>;
 
 export type MessageKey = keyof typeof MESSAGES;

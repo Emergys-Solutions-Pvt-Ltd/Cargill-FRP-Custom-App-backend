@@ -18,6 +18,8 @@ export interface AppConfig {
   readonly appType: string;
   /** Schema holding replicated ticket tables. */
   readonly ticketSchema: string;
+  /** Schema holding the FRP gold tables (tbl_frp_*, tbl_ros_*, tbl_lfp_*, tbl_attachment). */
+  readonly goldSchema: string;
   readonly tenantId: string | undefined;
   readonly clientId: string | undefined;
   readonly awsRegion: string | undefined;
@@ -75,6 +77,7 @@ const validateEnv = (): AppConfig => {
     rbacSchema: env.RBAC_SCHEMA,
     appType: env.APP_TYPE,
     ticketSchema: env.TICKET_SCHEMA,
+    goldSchema: env.GOLD_SCHEMA?.trim() || "gold",
     tenantId: env.AZURE_AD_TENANT_ID,
     clientId: env.AZURE_AD_CLIENT_ID,
     awsRegion: env.STORAGE_S3_BUCKET_REGION,

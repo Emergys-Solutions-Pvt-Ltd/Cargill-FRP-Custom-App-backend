@@ -1,0 +1,24 @@
+# Local development database: Postgres 16 with the gold schema, frp_ddl.sql and mock rows.
+# Usage: docker compose -f docker-compose.local.yml up -d
+# The scripts in db/init run only on the first start; reset with `down -v` then `up -d`.
+services:
+  db:
+    # bookworm, not the default trixie: trixie drops legacy zone names like Asia/Calcutta,
+    # which Java clients (DBeaver) send on connect and the server then rejects.
+    image: postgres:16-bookworm
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: cargill_frp
+    ports:
+      - "5433:5432"
+    volumes:
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+      - frp-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d cargill_frp"]
+      interval: 5s
+      retries: 10
+
+volumes:
+  frp-pgdata:
