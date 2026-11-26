@@ -252,6 +252,16 @@ export const MESSAGES = {
     statusCode: 404,
     messageText: "Invoice not found.",
   },
+  fileLinkInvalid: {
+    statusFlag: false,
+    statusCode: 403,
+    messageText: "File link is invalid or has expired.",
+  },
+  fileNotFound: {
+    statusFlag: false,
+    statusCode: 404,
+    messageText: "File not found.",
+  },
 } as const satisfies Record<string, MessageConfig>;
 
 export type MessageKey = keyof typeof MESSAGES;

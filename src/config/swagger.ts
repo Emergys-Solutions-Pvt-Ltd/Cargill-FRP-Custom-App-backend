@@ -45,10 +45,11 @@ const options: swaggerJsdoc.Options = {
         description: "Role-based access control — users, groups, queues, departments",
       },
       { name: "Freight Processing", description: "FRP app: invoice details and CCPP lines" },
+      { name: "Files", description: "Attachment files on local disk (development storage driver)" },
     ],
   },
   // Scan all route files for @swagger JSDoc comments
-  apis: ["health", "auth", "ticket", "rbac", "fp"].map(routeGlob),
+  apis: ["health", "auth", "ticket", "rbac", "fp", "local-files"].map(routeGlob),
 };
 
 export const swaggerSpec = swaggerJsdoc(options);

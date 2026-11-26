@@ -142,7 +142,7 @@ SELECT 'a0LCP' || lpad(n::text, 13, '0'), FALSE, 'LCCPP-' || n, 'a0LFP0000000000
   28.77, 28.49, 31.8
 FROM generate_series(1, 4) AS n;
 
--- Attachments on the first FP invoice (file names match storage/attachments) and two preview logs.
+-- Attachments on the first FP invoice (files are at storage/attachments/<col_s3relativepath>) and two preview logs.
 INSERT INTO gold.tbl_attachment (
   col_id, col_parentid, col_isdeleted, col_name, col_contenttype, col_bodylength,
   col_createddate, col_lastmodifieddate, col_s3relativepath, col_s3absolutepath, col_created_by, col_created_by_user

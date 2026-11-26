@@ -50,9 +50,35 @@ curl -s -X POST http://localhost:3000/fp/get-ccpp \
   -d '{"id":"a0FRP0000000000001","page":2,"pageSize":8}'
 ```
 
+## 4. Attachment files
+
+Files are read through `src/utils/storage`, which has two drivers chosen by `STORAGE_DRIVER`. Both use the same key, `tbl_attachment.col_s3relativepath`, and hand the frontend a short-lived URL it can use directly as an iframe `src` or download link.
+
+|                  | `STORAGE_DRIVER=local` (development)                                     | `STORAGE_DRIVER=s3` (delivery) |
+| ---------------- | ------------------------------------------------------------------------ | ------------------------------ |
+| Where files live | `LOCAL_STORAGE_DIR/<key>` (default `storage/attachments`)                | `STORAGE_S3_BUCKET_NAME/<key>` |
+| URL returned     | `PUBLIC_BASE_URL/local-files?...&sig=...`, signed with `FILE_URL_SECRET` | S3 presigned GET URL           |
+| Expiry           | `FILE_URL_TTL_SECONDS`                                                   | `FILE_URL_TTL_SECONDS`         |
+
+The mock files for the seed attachments are under `storage/attachments/frp/a0FRP0000000000001/`. To add one, put the file at `storage/attachments/<col_s3relativepath>`.
+
+In code, get a link with:
+
+```ts
+import { getFileStorage } from "../../utils/storage/index.js";
+
+const link = await getFileStorage().getFileLink({
+  key: attachment.col_s3relativepath,
+  fileName: attachment.col_name,
+  disposition: "inline", // "attachment" to download
+});
+```
+
+To switch to S3 at delivery, set `STORAGE_DRIVER=s3` plus `STORAGE_S3_BUCKET_NAME` and `STORAGE_S3_BUCKET_REGION`; the API refuses to start if either is missing. Upload the files to the bucket with the same keys. No code changes. `GET /local-files` then returns 404.
+
 ## Known gaps
 
 - **Auth:** protected routes need a real Azure AD token and return 401 without one. Until the team agrees a dev-token approach, comment out `authenticateJwt` and `authorize` locally to test an endpoint, and don't commit that change.
 - **RBAC and auth modules:** they still query the HR tables (`app_user` joined to `role`), not `gold.tbl_app_user`, so `/auth` and `/rbac` fail against this database.
 - **`npm run build`:** fails until the leftover files from `main` that import `zod` are removed or `zod` is added. `npm run dev` isn't affected.
-- **S3:** preview and download need real bucket settings in `.env`.
+- **Attachment endpoints:** the FP attachment list, preview/download link and download history endpoints aren't built yet; they will use `getFileStorage()`. The old `ticket` attachment code still calls `getPreSignedUrl` directly.
