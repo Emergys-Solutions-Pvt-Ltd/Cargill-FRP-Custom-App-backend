@@ -6,6 +6,8 @@ export interface DbConfig {
   readonly database: string;
   /** TLS to Postgres; on unless DB_SSL=false (local Postgres usually has SSL off). */
   readonly ssl: boolean;
+  /** Max pool connections (DB_POOL_MAX, default 10). Keep low behind the Supabase pooler. */
+  readonly poolMax: number;
 }
 
 export interface AppConfig {
@@ -68,6 +70,7 @@ const validateEnv = (): AppConfig => {
     password: env.DB_PASSWORD,
     database: env.DB_NAME,
     ssl: (env.DB_SSL ?? "true").trim().toLowerCase() !== "false",
+    poolMax: Number(env.DB_POOL_MAX) || 10,
   });
 
   return Object.freeze({
