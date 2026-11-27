@@ -14,18 +14,28 @@ export interface DbConfig {
   readonly ssl: boolean;
   /** Max pool connections (DB_POOL_MAX, default 10). Keep low behind the Supabase pooler. */
   readonly poolMax: number;
+  /**
+   * DB_STATEMENT_TIMEOUT_MS: per-statement limit sent on connect. Unset by default because transaction
+   * poolers can reject startup parameters; in production prefer `ALTER ROLE … SET statement_timeout`.
+   */
+  readonly statementTimeoutMs: number | undefined;
+}
+
+export interface RateLimitConfig {
+  /** RATE_LIMIT_WINDOW_MS (default 60 000). */
+  readonly windowMs: number;
+  /** RATE_LIMIT_MAX: requests per client IP per window (default 300). */
+  readonly max: number;
 }
 
 export interface AppConfig {
   readonly port: number;
   readonly env: string | undefined;
   readonly db: DbConfig;
-  /** Schema holding RBAC tables (app_user, role, department, groups, queue, ...). */
+  /** Schema holding the users table (tbl_app_user). FRP keeps it in gold. */
   readonly rbacSchema: string;
-  /** "HR" | "GENERIC" */
+  /** Returned to the frontend by /auth/verify-access (e.g. "FRP"). */
   readonly appType: string;
-  /** Schema holding replicated ticket tables. */
-  readonly ticketSchema: string;
   /** Schema holding the FRP gold tables (tbl_frp_*, tbl_ros_*, tbl_lfp_*, tbl_attachment). */
   readonly goldSchema: string;
   readonly tenantId: string | undefined;
@@ -33,7 +43,21 @@ export interface AppConfig {
   readonly awsRegion: string | undefined;
   readonly mlopsawsRoleArn: string | undefined;
   readonly awsBucketName: string | undefined;
-  readonly corsOrigins: readonly string[];
+  /**
+   * CORS_ORIGINS (comma-separated). `true` reflects any origin and is only used in development/test
+   * when the variable is unset; production refuses to start without it.
+   */
+  readonly corsOrigins: readonly string[] | true;
+  /** TRUST_PROXY: number of reverse-proxy hops in front of the API (0 = none). Needed for client IPs. */
+  readonly trustProxy: number;
+  readonly rateLimit: RateLimitConfig;
+  /** JSON_BODY_LIMIT: max request body size (default "100kb"). */
+  readonly jsonBodyLimit: string;
+  /**
+   * AUTH_DEV_BYPASS=true: accept an `X-Dev-User-Email` header instead of an Azure AD token.
+   * Local development only — the API refuses to start with it unless NODE_ENV=development.
+   */
+  readonly authDevBypass: boolean;
   /** STORAGE_DRIVER: "local" (default) or "s3". */
   readonly storageDriver: StorageDriver;
   /** LOCAL_STORAGE_DIR: root folder for the local driver. Attachment keys are paths under it. */
@@ -54,12 +78,20 @@ const REQUIRED_ENV = [
   "DB_NAME",
   "RBAC_SCHEMA",
   "APP_TYPE",
-  "TICKET_SCHEMA",
 ] as const;
 
 type RequiredEnvKey = (typeof REQUIRED_ENV)[number];
 
-const DEFAULT_CORS_ORIGINS = ["https://hr.dev.cglcloud.in"];
+/** Environments where CORS may fall back to "any origin" when CORS_ORIGINS is unset. */
+const LOCAL_ENVS = new Set(["development", "test"]);
+
+/** Positive integer from an env value, or the fallback when unset/invalid. */
+const parsePositiveInt = (value: string | undefined, fallback: number): number => {
+  const n = Number(value);
+  return Number.isInteger(n) && n > 0 ? n : fallback;
+};
+
+const parseBool = (value: string | undefined): boolean => value?.trim().toLowerCase() === "true";
 
 const parseList = (value: string | undefined): string[] | undefined => {
   const list = value
@@ -95,9 +127,13 @@ const validateEnv = (): AppConfig => {
     database: env.DB_NAME,
     ssl: (env.DB_SSL ?? "true").trim().toLowerCase() !== "false",
     poolMax: Number(env.DB_POOL_MAX) || 10,
+    statementTimeoutMs: env.DB_STATEMENT_TIMEOUT_MS
+      ? parsePositiveInt(env.DB_STATEMENT_TIMEOUT_MS, 15_000)
+      : undefined,
   });
 
   const port = Number(env.PORT) || 3000;
+  const nodeEnv = env.NODE_ENV?.trim().toLowerCase();
   const storageDriver = parseStorageDriver(env.STORAGE_DRIVER);
 
   if (storageDriver === "s3" && (!env.STORAGE_S3_BUCKET_NAME || !env.STORAGE_S3_BUCKET_REGION)) {
@@ -106,20 +142,41 @@ const validateEnv = (): AppConfig => {
     );
   }
 
+  const authDevBypass = parseBool(env.AUTH_DEV_BYPASS);
+  if (authDevBypass && nodeEnv !== "development") {
+    throw new Error("AUTH_DEV_BYPASS=true is only allowed with NODE_ENV=development");
+  }
+
+  const corsList = parseList(env.CORS_ORIGINS);
+  if (!corsList && !LOCAL_ENVS.has(nodeEnv ?? "")) {
+    throw new Error("CORS_ORIGINS must be set outside development and test");
+  }
+
+  const trustProxy = Number(env.TRUST_PROXY ?? 0);
+  if (!Number.isInteger(trustProxy) || trustProxy < 0) {
+    throw new Error(`TRUST_PROXY must be a hop count (0, 1, 2, …), got "${env.TRUST_PROXY ?? ""}"`);
+  }
+
   return Object.freeze({
     port,
     env: env.NODE_ENV,
     db,
     rbacSchema: env.RBAC_SCHEMA,
     appType: env.APP_TYPE,
-    ticketSchema: env.TICKET_SCHEMA,
     goldSchema: env.GOLD_SCHEMA?.trim() || "gold",
     tenantId: env.AZURE_AD_TENANT_ID,
     clientId: env.AZURE_AD_CLIENT_ID,
     awsRegion: env.STORAGE_S3_BUCKET_REGION,
     mlopsawsRoleArn: env.STORAGE_S3_BUCKET_ARN,
     awsBucketName: env.STORAGE_S3_BUCKET_NAME,
-    corsOrigins: Object.freeze(parseList(env.CORS_ORIGINS) ?? DEFAULT_CORS_ORIGINS),
+    corsOrigins: corsList ? Object.freeze(corsList) : true,
+    trustProxy,
+    rateLimit: Object.freeze({
+      windowMs: parsePositiveInt(env.RATE_LIMIT_WINDOW_MS, 60_000),
+      max: parsePositiveInt(env.RATE_LIMIT_MAX, 300),
+    }),
+    jsonBodyLimit: env.JSON_BODY_LIMIT?.trim() || "100kb",
+    authDevBypass,
     storageDriver,
     localStorageDir: path.resolve(env.LOCAL_STORAGE_DIR?.trim() || "storage/attachments"),
     publicBaseUrl: (env.PUBLIC_BASE_URL?.trim() || `http://localhost:${port}`).replace(/\/+$/, ""),

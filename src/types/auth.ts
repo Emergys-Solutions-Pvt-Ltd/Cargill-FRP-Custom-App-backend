@@ -1,13 +1,18 @@
 import type { JwtPayload } from "jsonwebtoken";
-import type { Id } from "./common.js";
+
+/** Values allowed in tbl_app_user.col_role (chk_app_user_role). */
+export type AppRole = "sysadmin" | "user";
 
 /**
- * Decoded Azure AD access token attached to `req.user` by `authenticateJwt`.
- * `email` is copied from the `unique_name` claim.
+ * Caller attached to `req.user`. `authenticateJwt` sets `email` (from the Azure AD `unique_name`
+ * claim, or the dev-bypass header); `authorize` adds the rest from gold.tbl_app_user.
  */
 export interface AuthUser extends JwtPayload {
   unique_name?: string;
   email: string;
-  /** Not populated by the current auth flow; controllers fall back to 1. */
-  userId?: Id;
+  /** tbl_app_user.col_user_id (BIGINT, as a string). */
+  userId?: string;
+  /** col_user_name, or the email when the name is empty. */
+  userName?: string;
+  role?: AppRole;
 }

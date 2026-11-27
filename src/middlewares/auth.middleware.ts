@@ -52,13 +52,34 @@ const verifyToken = (token: string, options: VerifyOptions): Promise<JwtPayload>
     });
   });
 
+/** Header read instead of a token while AUTH_DEV_BYPASS is on (local development only). */
+export const DEV_USER_HEADER = "x-dev-user-email";
+
+const EMAIL = /^[^\s@]+@[^\s@]+$/;
+
+/** The dev-bypass email, or undefined when the bypass is off or the header is missing/invalid. */
+const devBypassEmail = (header: string | string[] | undefined): string | undefined => {
+  if (!getConfig().authDevBypass || typeof header !== "string") return undefined;
+  const email = header.trim().toLowerCase();
+  return email.length <= 320 && EMAIL.test(email) ? email : undefined;
+};
+
 /**
  * Verifies the Azure AD Bearer token (RS256, v1.0 issuer) and attaches the decoded
  * payload to `req.user`, with `req.user.email` copied from the `unique_name` claim.
+ *
+ * With AUTH_DEV_BYPASS=true (NODE_ENV=development only, enforced by env.config), a request
+ * without a Bearer token may name its user in `X-Dev-User-Email`. A token always wins, and
+ * `authorize` still checks that the user exists in tbl_app_user.
  */
 export const authenticateJwt = asyncWrapper(async (req, res, next) => {
   const authHeader = req.headers.authorization;
   if (!authHeader?.startsWith("Bearer ")) {
+    const devEmail = devBypassEmail(req.headers[DEV_USER_HEADER]);
+    if (devEmail) {
+      req.user = { email: devEmail } satisfies AuthUser;
+      return next();
+    }
     return res.sendResponse(MESSAGES.unauthorized);
   }
 

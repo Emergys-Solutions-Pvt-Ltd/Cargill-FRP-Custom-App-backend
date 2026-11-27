@@ -31,14 +31,16 @@ const formatErrors = (details: ValidationErrorItem[]): Record<string, string> =>
  * and replaces it with the stripped + coerced value.
  *
  * @example
- * router.post("/", validate(createTicketSchema), createTicket);
+ * router.post("/get-invoices", validate(fpListSchema), getInvoices);
  */
 export const validate = (
   schema: ObjectSchema,
   target: ValidationTarget = "body",
 ): RequestHandler => {
   return (req, res, next) => {
-    const { error, value } = schema.validate(req[target], JOI_OPTIONS);
+    // Express 5 leaves req.body undefined when the request has no JSON body/content type;
+    // validate an empty object so required keys are reported instead of the handler crashing.
+    const { error, value } = schema.validate(req[target] ?? {}, JOI_OPTIONS);
 
     if (error) {
       res.status(MESSAGES.validationError.statusCode).json({

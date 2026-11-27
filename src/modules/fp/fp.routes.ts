@@ -2,94 +2,85 @@ import { Router } from "express";
 import { authenticateJwt } from "../../middlewares/auth.middleware.js";
 import { authorize } from "../../middlewares/authorize.middleware.js";
 import { validate } from "../../middlewares/validate.middleware.js";
-import { getFpCcpp, getFpInvoiceDetails } from "./fp.controller.js";
-import { fpCcppSchema, fpInvoiceDetailsSchema } from "./fp.schema.js";
+import { fpHandlers } from "./fp.controller.js";
+import { fpSchemas } from "./fp.schema.js";
 
 const router: Router = Router();
 
 /** The three FRP apps are for app users; admins only see the Admin panel. */
-const ROLES = {
-  NON_ADMIN: ["user"],
-} as const;
+const appUser = [authenticateJwt, authorize("user")];
 
 /**
  * @swagger
- * components:
- *   schemas:
- *     ApiError:
- *       type: object
- *       properties:
- *         success: { type: boolean, example: false }
- *         message: { type: string, example: "Invoice not found." }
- *     Pagination:
- *       type: object
- *       properties:
- *         total: { type: integer, example: 40 }
- *         page: { type: integer, example: 1 }
- *         pageSize: { type: integer, example: 8 }
- *         totalPages: { type: integer, example: 5 }
- *         hasNextPage: { type: boolean, example: true }
- *         hasPrevPage: { type: boolean, example: false }
- *     FpInvoiceDetails:
- *       type: object
- *       description: Details tab (gold.tbl_frp_invoice). Fields follow the FRP Invoice mapping sheet.
- *       properties:
- *         id: { type: string, example: "a0FRP0000000000001", description: "Record id (col_id)" }
- *         invoiceId: { type: string, nullable: true, example: "IN-0000407181" }
- *         firstInvoiceNumber: { type: integer, nullable: true, example: 1 }
- *         secondInvoiceNumber: { type: string, nullable: true, example: "501" }
- *         cuit: { type: string, nullable: true, example: "290318024" }
- *         vendorLegalName: { type: string, nullable: true, example: "FERREYRA PAULO HECTOR" }
- *         invoiceDate: { type: string, format: date, nullable: true, example: "2026-07-02" }
- *         expiryDays: { type: string, nullable: true, example: "15 Days" }
- *         invoiceExpiryDate: { type: string, format: date-time, nullable: true }
- *         supportTeam: { type: boolean, nullable: true }
- *         preSettlementNumber: { type: number, nullable: true, example: 4172040 }
- *         creditNote: { type: boolean, nullable: true }
- *         invoiceSubtotal: { type: number, nullable: true, example: 3602840 }
- *         invoiceSubtotalWithTax: { type: number, nullable: true, example: 4564083.4 }
- *         code: { type: integer, nullable: true, example: 1 }
- *         invoiceNoOfLines: { type: number, nullable: true, example: 3 }
- *         stage: { type: string, nullable: true, example: "Pending with VIP" }
- *         status: { type: string, nullable: true, example: "Received" }
- *         highPriority: { type: boolean, nullable: true }
- *         totalPrice: { type: number, nullable: true, example: 3659226.4 }
- *         receptionObservation: { type: string, nullable: true }
- *         inclusionDate: { type: string, format: date-time, nullable: true }
- *         csErpApprovalDate: { type: string, format: date-time, nullable: true }
- *         validateDate: { type: string, format: date-time, nullable: true }
- *         changeOwner: { type: string, nullable: true, description: "Owner's Salesforce user id" }
- *         fce: { type: boolean, nullable: true }
- *     FpCcppRow:
- *       type: object
- *       description: One CCPP line (gold.tbl_frp_ccpp). Fields follow the FRP CCPP mapping sheet.
- *       properties:
- *         id: { type: string, example: "a0CCP0010000000001" }
- *         cuit: { type: string, nullable: true }
- *         docLegal: { type: string, nullable: true }
- *         loadFicha: { type: string, nullable: true }
- *         fecha: { type: string, format: date, nullable: true }
- *         bpName: { type: string, nullable: true, description: "\"Nomble BP\" in the mapping sheet" }
- *         bp: { type: integer, nullable: true }
- *         tipoOperFlete: { type: string, nullable: true }
- *         producto: { type: string, nullable: true }
- *         emitDocLegal: { type: string, nullable: true }
- *         status: { type: string, nullable: true }
- *         valor: { type: number, nullable: true }
- *         km: { type: number, nullable: true }
- *         toneladas: { type: number, nullable: true }
- *         tarifaUnitaria: { type: number, nullable: true }
- *         kmFc: { type: number, nullable: true }
- *         toneladasFc: { type: number, nullable: true }
- *         kmDifference: { type: number, nullable: true }
- *         toneladasDifference: { type: number, nullable: true }
- *         tarifaUnitariaDifference: { type: number, nullable: true }
- *         cbsObservation: { type: string, nullable: true }
- *         cbsObsQuestion: { type: string, nullable: true }
- *         subtotal: { type: number, nullable: true }
- *         addressTrans: { type: string, nullable: true }
- *         tarifaUnitariaFc: { type: number, nullable: true }
+ * /fp/get-invoices:
+ *   post:
+ *     summary: Freight Processing — landing list (search, filters, sort, pagination)
+ *     tags: [Freight Processing]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema: { $ref: '#/components/schemas/FpGetInvoicesRequest' }
+ *           example: { page: 1, pageSize: 10, globalSearch: "jubecar", status: ["Settled"], invoiceDateFrom: "2026-07-01", invoiceDateTo: "2026-07-31", sort: [{ col: "receptionDate", dir: "desc" }] }
+ *     responses:
+ *       200:
+ *         description: One page of invoices
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success: { type: boolean, example: true }
+ *                 message: { type: string, example: "Invoices fetched successfully." }
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     invoices:
+ *                       type: array
+ *                       items: { $ref: '#/components/schemas/FpInvoiceListRow' }
+ *                     pagination: { $ref: '#/components/schemas/Pagination' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ *       422: { $ref: '#/components/responses/ValidationError' }
  */
+router.post("/get-invoices", ...appUser, validate(fpSchemas.list), fpHandlers.getInvoices);
+
+/**
+ * @swagger
+ * /fp/get-filter-options:
+ *   post:
+ *     summary: Freight Processing — values for one filter dropdown
+ *     description: >
+ *       Distinct values of `filterKey` among invoices matching the search and the *other* filters
+ *       in the body, sorted, at most 1000 (`truncated` is true if there were more).
+ *     tags: [Freight Processing]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema: { $ref: '#/components/schemas/FpFilterOptionsRequest' }
+ *           example: { filterKey: "status", stage: ["Approved"] }
+ *     responses:
+ *       200:
+ *         description: Dropdown values
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success: { type: boolean, example: true }
+ *                 message: { type: string, example: "Filter options fetched successfully." }
+ *                 data: { $ref: '#/components/schemas/FilterOptions' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ *       422: { $ref: '#/components/responses/ValidationError' }
+ */
+router.post(
+  "/get-filter-options",
+  ...appUser,
+  validate(fpSchemas.filterOptions),
+  fpHandlers.getFilterOptions,
+);
 
 /**
  * @swagger
@@ -97,20 +88,12 @@ const ROLES = {
  *   post:
  *     summary: Freight Processing — invoice Details tab
  *     tags: [Freight Processing]
- *     security:
- *       - BearerAuth: []
  *     requestBody:
  *       required: true
  *       content:
  *         application/json:
- *           schema:
- *             type: object
- *             required: [id]
- *             properties:
- *               id:
- *                 type: string
- *                 description: Invoice record id (col_id), 15 or 18 characters
- *                 example: "a0FRP0000000000001"
+ *           schema: { $ref: '#/components/schemas/InvoiceIdRequest' }
+ *           example: { id: "a0FRP0000000000001" }
  *     responses:
  *       200:
  *         description: Invoice details
@@ -122,33 +105,16 @@ const ROLES = {
  *                 success: { type: boolean, example: true }
  *                 message: { type: string, example: "Invoice details fetched successfully." }
  *                 data: { $ref: '#/components/schemas/FpInvoiceDetails' }
- *       401:
- *         description: Missing or invalid token
- *         content:
- *           application/json:
- *             schema: { $ref: '#/components/schemas/ApiError' }
- *       403:
- *         description: Caller isn't an app user
- *         content:
- *           application/json:
- *             schema: { $ref: '#/components/schemas/ApiError' }
- *       404:
- *         description: No such invoice, or it is soft-deleted
- *         content:
- *           application/json:
- *             schema: { $ref: '#/components/schemas/ApiError' }
- *       422:
- *         description: Validation error
- *         content:
- *           application/json:
- *             schema: { $ref: '#/components/schemas/ApiError' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ *       404: { $ref: '#/components/responses/InvoiceNotFound' }
+ *       422: { $ref: '#/components/responses/ValidationError' }
  */
 router.post(
   "/get-invoice-details",
-  authenticateJwt,
-  authorize(...ROLES.NON_ADMIN),
-  validate(fpInvoiceDetailsSchema, "body"),
-  getFpInvoiceDetails,
+  ...appUser,
+  validate(fpSchemas.invoiceId),
+  fpHandlers.getInvoiceDetails,
 );
 
 /**
@@ -157,22 +123,12 @@ router.post(
  *   post:
  *     summary: Freight Processing — invoice CCPP tab (paginated)
  *     tags: [Freight Processing]
- *     security:
- *       - BearerAuth: []
  *     requestBody:
  *       required: true
  *       content:
  *         application/json:
- *           schema:
- *             type: object
- *             required: [id]
- *             properties:
- *               id:
- *                 type: string
- *                 description: Invoice record id (col_id)
- *                 example: "a0FRP0000000000001"
- *               page: { type: integer, minimum: 1, default: 1 }
- *               pageSize: { type: integer, minimum: 1, maximum: 100, default: 8 }
+ *           schema: { $ref: '#/components/schemas/CcppPageRequest' }
+ *           example: { id: "a0FRP0000000000001", page: 2, pageSize: 8 }
  *     responses:
  *       200:
  *         description: One page of CCPP lines, ordered by CCPP name
@@ -190,33 +146,82 @@ router.post(
  *                       type: array
  *                       items: { $ref: '#/components/schemas/FpCcppRow' }
  *                     pagination: { $ref: '#/components/schemas/Pagination' }
- *       401:
- *         description: Missing or invalid token
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ *       404: { $ref: '#/components/responses/InvoiceNotFound' }
+ *       422: { $ref: '#/components/responses/ValidationError' }
+ */
+router.post("/get-ccpp", ...appUser, validate(fpSchemas.ccpp), fpHandlers.getCcpp);
+
+/**
+ * @swagger
+ * /fp/get-email:
+ *   post:
+ *     summary: Freight Processing — the email the invoice arrived with
+ *     tags: [Freight Processing]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema: { $ref: '#/components/schemas/InvoiceIdRequest' }
+ *           example: { id: "a0FRP0000000000001" }
+ *     responses:
+ *       200:
+ *         description: Sender, subject, body and reception date (no To/Cc columns in this app)
  *         content:
  *           application/json:
- *             schema: { $ref: '#/components/schemas/ApiError' }
- *       403:
- *         description: Caller isn't an app user
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success: { type: boolean, example: true }
+ *                 message: { type: string, example: "Invoice email fetched successfully." }
+ *                 data: { $ref: '#/components/schemas/InvoiceEmail' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ *       404: { $ref: '#/components/responses/InvoiceNotFound' }
+ *       422: { $ref: '#/components/responses/ValidationError' }
+ */
+router.post("/get-email", ...appUser, validate(fpSchemas.invoiceId), fpHandlers.getEmail);
+
+/**
+ * @swagger
+ * /fp/get-attachments:
+ *   post:
+ *     summary: Freight Processing — files attached to an invoice
+ *     description: Newest first. Open or download one with /attachments/get-link.
+ *     tags: [Freight Processing]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema: { $ref: '#/components/schemas/InvoiceIdRequest' }
+ *           example: { id: "a0FRP0000000000001" }
+ *     responses:
+ *       200:
+ *         description: The invoice's attachments (empty list if none)
  *         content:
  *           application/json:
- *             schema: { $ref: '#/components/schemas/ApiError' }
- *       404:
- *         description: No such invoice, or it is soft-deleted
- *         content:
- *           application/json:
- *             schema: { $ref: '#/components/schemas/ApiError' }
- *       422:
- *         description: Validation error
- *         content:
- *           application/json:
- *             schema: { $ref: '#/components/schemas/ApiError' }
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success: { type: boolean, example: true }
+ *                 message: { type: string, example: "Attachments fetched successfully." }
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     attachments:
+ *                       type: array
+ *                       items: { $ref: '#/components/schemas/AttachmentRow' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ *       404: { $ref: '#/components/responses/InvoiceNotFound' }
+ *       422: { $ref: '#/components/responses/ValidationError' }
  */
 router.post(
-  "/get-ccpp",
-  authenticateJwt,
-  authorize(...ROLES.NON_ADMIN),
-  validate(fpCcppSchema, "body"),
-  getFpCcpp,
+  "/get-attachments",
+  ...appUser,
+  validate(fpSchemas.invoiceId),
+  fpHandlers.getAttachments,
 );
 
 export default router;

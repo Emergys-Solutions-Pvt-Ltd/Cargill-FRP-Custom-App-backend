@@ -23,6 +23,27 @@ CREATE TABLE gold.tbl_app_user (
 CREATE UNIQUE INDEX gold_uq_app_user_email_ci     ON gold.tbl_app_user (LOWER(col_email));
 CREATE UNIQUE INDEX gold_uq_app_user_user_name_ci ON gold.tbl_app_user (LOWER(col_user_name));
 
+-- Admin global search (Rohan Yerawad, Nov 27 2026): name, email split into words, phone and role.
+-- "IF EXISTS" added to the DROP so the script also runs on a database without the column.
+ALTER TABLE gold.tbl_app_user
+DROP COLUMN IF EXISTS col_app_user_search_vector;
+
+ALTER TABLE gold.tbl_app_user
+ADD COLUMN col_app_user_search_vector tsvector
+GENERATED ALWAYS AS (
+    to_tsvector('simple', COALESCE(col_user_name, '')) ||
+    to_tsvector(
+        'simple',
+        regexp_replace(COALESCE(col_email, ''), '[^[:alnum:]]+', ' ', 'g')
+    ) ||
+    to_tsvector('simple', COALESCE(col_phone_no, '')) ||
+    to_tsvector('simple', COALESCE(col_role, ''))
+) STORED;
+
+CREATE INDEX idx_app_user_search_vector
+ON gold.tbl_app_user
+USING gin (col_app_user_search_vector);
+
 
 CREATE TABLE IF NOT EXISTS gold.tbl_ros_invoice (
     col_id VARCHAR(18),

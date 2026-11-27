@@ -1,7 +1,7 @@
 {
   "name": "cargil.api",
   "version": "1.0.0",
-  "description": "Ticketing System backend (TypeScript)",
+  "description": "Cargill FRP backend (TypeScript): read-only invoice archive API and Admin user management",
   "private": true,
   "type": "module",
   "main": "dist/server.js",
@@ -10,14 +10,16 @@
   },
   "scripts": {
     "dev": "tsx watch src/server.ts",
-    "build": "tsc -p tsconfig.build.json",
+    "build": "npm run clean && tsc -p tsconfig.build.json",
     "start": "node dist/server.js",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "clean": "rimraf dist"
+    "clean": "rimraf dist",
+    "test": "node --import tsx --import ./test/setup-env.ts test/run.ts",
+    "openapi:export": "tsx scripts/export-openapi.ts"
   },
   "keywords": [],
   "author": "",
@@ -28,9 +30,11 @@
     "@aws-sdk/credential-providers": "^3.1175.0",
     "@aws-sdk/s3-request-presigner": "^3.1175.0",
     "aws-jwt-verify": "^5.2.1",
+    "compression": "^1.8.2",
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
+    "express-rate-limit": "^8.7.5",
     "helmet": "^8.2.0",
     "joi": "^18.3.2",
     "jsonwebtoken": "^9.0.3",
@@ -44,6 +48,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@types/compression": "^1.8.1",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/jsonwebtoken": "^9.0.10",

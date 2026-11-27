@@ -102,47 +102,140 @@ SELECT
   'Av. Circunvalacion ' || n
 FROM (VALUES (1, 40), (2, 3)) AS cfg(inv, cnt), generate_series(1, cnt) AS n;
 
--- Rosario GO (RSO) and LATAM (LFP): a few invoices and CCPP lines each, for the modules still to come.
+-- Rosario GO (RSO): 6 invoices (the 6th soft-deleted), every Details/landing field filled.
 INSERT INTO gold.tbl_ros_invoice (
-  col_id, col_isdeleted, col_name, col_bmcrf_1_invoice_number__c, col_bmcrf_2_invoice_number__c,
-  col_bmcrf_cuit__c, col_bmcrf_vendor_name__c, col_bmcrf_invoice_date__c, col_bmcrf_stage__c,
-  col_bmcrf_status__c, col_bmcrf_country_stations__c, col_bmcrf_analysed_date__c,
-  col_bmcrf_settlement_number__c, col_bmcrf_settlement_date__c, col_bmcrf_reception_date_time__c
+  col_id, col_ownerid, col_isdeleted, col_name, col_bmcrf_1_invoice_number__c, col_bmcrf_2_invoice_number__c,
+  col_bmcrf_cuit__c, col_bmcrf_cuit_formula__c, col_bmcrf_vendor_name__c, col_bmcrf_invoice_date__c,
+  col_bmcrf_invoice_expiry_date__c, col_bmcrf_credit_note__c, col_bmcrf_invoice_number_of_lines__c,
+  col_bmcrf_invoice_subtotal__c, col_bmcrf_invoice_subtotal_with_tax__c, col_bmcrf_stage__c, col_bmcrf_status__c,
+  col_bmcrf_high_priority__c, col_bmcrf_ccpp_total__c, col_bmcrf_observation__c, col_bmcrf_country_stations__c,
+  col_bmcrf_analysed_date__c, col_bmcrf_settlement_number__c, col_bmcrf_settlement_date__c, col_bmcrf_vip_date__c,
+  col_bmcrf_is_commercial_approval_required__c, col_bmcrf_reception_date_time__c, col_bmcrf_email_reception_date__c,
+  col_bmcrf_emailsubject__c, col_bmcrf_emaildescription__c, col_bmcrf_clientemail__c
 )
 SELECT
-  'a0ROS' || lpad(i::text, 13, '0'), FALSE, 'IN-' || lpad((407190 + i)::text, 10, '0'), '1', (320 + i)::text,
-  '290318024', 'TRANS JUBECAR 20 DE NOVIEMBRE S.R.L.', DATE '2020-08-20' + i, 'Pending with VIP',
-  'Settled', 'CASC Bolivia', TIMESTAMP '2020-09-01 19:09' + (i || ' days')::interval,
-  20366830 + i, TIMESTAMP '2021-03-04 02:04' + (i || ' days')::interval,
-  TIMESTAMP '2020-08-22 09:00' + (i || ' days')::interval
-FROM generate_series(1, 5) AS i;
+  'a0ROS' || lpad(i::text, 13, '0'),
+  '0055000000ROSOW' || lpad(i::text, 3, '0'),
+  i = 6,
+  'IN-' || lpad((407190 + i)::text, 10, '0'),
+  '1',
+  (320 + i)::text,
+  '290318024',
+  '290318024',
+  (ARRAY['TRANS JUBECAR 20 DE NOVIEMBRE S.R.L.', 'FERREYRA PAULO HECTOR'])[1 + i % 2],
+  DATE '2020-08-20' + i,
+  CASE WHEN i % 2 = 0 THEN TIMESTAMP '2020-09-05 10:00' + (i || ' days')::interval END,
+  i % 4 = 0,
+  2,
+  37746.44 + i,
+  45673.19 + i,
+  (ARRAY['Pending with VIP', 'Approved', 'Pending for Match'])[1 + i % 3],
+  (ARRAY['Settled', 'Received', 'Pending'])[1 + i % 3],
+  i % 2 = 1,
+  37746.66 + i,
+  CASE WHEN i % 3 = 0 THEN 'Revisar CCPP' END,
+  (ARRAY['CASC Bolivia', 'Rosario'])[1 + i % 2],
+  TIMESTAMP '2020-09-01 19:09' + (i || ' days')::interval,
+  20366830 + i,
+  TIMESTAMP '2021-03-04 02:04' + (i || ' days')::interval,
+  CASE WHEN i % 2 = 1 THEN TIMESTAMP '2020-09-10 12:00' + (i || ' days')::interval END,
+  FALSE,
+  TIMESTAMP '2020-08-22 09:00' + (i || ' days')::interval,
+  TIMESTAMP '2020-08-22 07:14' + (i || ' days')::interval,
+  'Factura flete ' || (320 + i),
+  'Buenos dias, adjuntamos la factura ' || (320 + i) || '. Saludos.',
+  'facturacion' || i || '@transportes.example.com'
+FROM generate_series(1, 6) AS i;
 
-INSERT INTO gold.tbl_ros_ccpp (col_id, col_isdeleted, col_name, col_bmcrf_link_invoice__c, col_bmcrf_cuit__c,
-  col_bmcrf_ccpp__c, col_bmcrf_country_station__c, col_bmcrf_tp_doc__c, col_bmcrf_nro_doc__c)
-SELECT 'a0RCP' || lpad(n::text, 13, '0'), FALSE, 'RCCPP-' || n, 'a0ROS0000000000001', '290318024',
-  '6362000' || (186 + n), 'CARGILL S.A.C.I. (BOLIVIA)', 'ADVINV Bolivia', '20321746'
-FROM generate_series(1, 8) AS n;
+-- RSO CCPP lines: 10 on the first invoice (the columns of the Figma CCPP tab).
+INSERT INTO gold.tbl_ros_ccpp (
+  col_id, col_isdeleted, col_name, col_bmcrf_link_invoice__c, col_bmcrf_cuit__c, col_bmcrf_ccpp__c,
+  col_bmcrf_country_station__c, col_bmcrf_tp_doc__c, col_bmcrf_nro_doc__c, col_bmcrf_dt_departure__c,
+  col_bmcrf_dt_recep__c, col_bmcrf_no_origin__c, col_bmcrf_no_destination__c, col_bmcrf_no_prod__c,
+  col_bmcrf_no_carrier__c, col_bmcrf_truck_license_plate__c, col_bmcrf_trailer_license_plate__c,
+  col_bmcrf_km_soe__c, col_bmcrf_tn_soe__c, col_bmcrf_unitprice_soe__c, col_bmcrf_km_fc__c, col_bmcrf_tn_fc__c,
+  col_bmcrf_unitprice_fc__c, col_bmcrf_observation__c, col_bmcrf_cbs_observation__c,
+  col_bmcrf_ccpp_cbs_observation__c, col_bmcrf_transfer__c, col_bmcrf_subtotal_line__c,
+  col_bmcrf_km_difference__c, col_bmcrf_tn_difference__c, col_bmcrf_price_difference__c,
+  col_bmcrf_cbs_question_answers__c, col_bmcrf_admin_observation__c, col_bmcrf_commercial_observation__c
+)
+SELECT
+  'a0RCP' || lpad(n::text, 13, '0'), FALSE, 'RCCPP-' || lpad(n::text, 4, '0'), 'a0ROS0000000000001', '290318024',
+  '6362000' || (186 + n), 'CARGILL S.A.C.I. (BOLIVIA)', 'ADVINV Bolivia', '20321746', NULL,
+  '7/' || (10 + n) || '/20', 'PROLEGA', 'LURIN', (ARRAY['BLSBM', 'SOJA'])[1 + n % 2],
+  CASE WHEN n % 3 = 0 THEN 'TRANS JUBECAR' END, 'AB' || (100 + n) || 'CD', 'TR' || (200 + n),
+  1, 26.86, 567.94, 1, 26.31, 567.94, 'USD - 102',
+  CASE WHEN n % 4 = 0 THEN 'Diferencia de toneladas' ELSE 'None' END, NULL, 'No', 15254.87 + n,
+  0, -0.55, 0, NULL, CASE WHEN n = 1 THEN 'Revisado' END, NULL
+FROM generate_series(1, 10) AS n;
 
+-- LATAM (LFP): 6 invoices (the 6th soft-deleted), with To/Cc on the email.
 INSERT INTO gold.tbl_lfp_invoice (
-  col_id, col_isdeleted, col_name, col_bmcrf_1_invoice_number__c, col_bmcrf_2_invoice_number__c,
+  col_id, col_ownerid, col_isdeleted, col_name, col_bmcrf_1_invoice_number__c, col_bmcrf_2_invoice_number__c,
   col_bmcrf_tax_id__c, col_bmcrf_vendor_name__c, col_bmcrf_vendor_ab_number__c, col_bmcrf_document_type__c,
-  col_bmcrf_invoice_date__c, col_bmcrf_amount__c, col_bmcrf_tax__c, col_bmcrf_country_business__c,
-  col_bmcrf_stage__c, col_bmcrf_status__c, col_bmcrf_reception_date_time__c
+  col_bmcrf_invoice_date__c, col_bmcrf_settlement_date__c, col_bmcrf_credit_note__c, col_bmcrf_amount__c,
+  col_bmcrf_tax__c, col_bmcrf_country_business__c, col_bmcrf_invoice_number_of_lines__c, col_bmcrf_high_priority__c,
+  col_bmcrf_ccpp_total__c, col_bmcrf_observation__c, col_bmcrf_stage__c, col_bmcrf_status__c,
+  col_bmcrf_additional_information__c, col_bmcrf_reception_date_time__c, col_bmcrf_email_reception_date__c,
+  col_bmcrf_emailsubject__c, col_bmcrf_emaildescription__c, col_bmcrf_clientemail__c,
+  col_bmcrf_toemailaddress__c, col_bmcrf_ccaddress__c
 )
 SELECT
-  'a0LFP' || lpad(i::text, 13, '0'), FALSE, 'IN-' || lpad((295360 + i)::text, 10, '0'), 1, (2040 + i)::text,
-  '40144530014', 'BIANCHI POLY ASOCIADOS S.R.L.', '35290801', 'Invoice', DATE '2026-05-20' + i,
-  2090.91 + i, 0, 'URUGUAY CASC', 'Pending for Match', 'Received',
-  TIMESTAMP '2026-05-21 09:00' + (i || ' days')::interval
-FROM generate_series(1, 5) AS i;
+  'a0LFP' || lpad(i::text, 13, '0'),
+  '0055000000LFPOW' || lpad(i::text, 3, '0'),
+  i = 6,
+  'IN-' || lpad((295360 + i)::text, 10, '0'),
+  1,
+  (2040 + i)::text,
+  '40144530014',
+  (ARRAY['BIANCHI POLY ASOCIADOS S.R.L.', 'TRANSPORTES DEL SUR S.A.'])[1 + i % 2],
+  '35290801',
+  (ARRAY['Invoice', 'Credit Note'])[1 + (i % 4 = 0)::int],
+  DATE '2026-05-20' + i,
+  NULL,
+  i % 4 = 0,
+  2090.91 + i,
+  0,
+  (ARRAY['URUGUAY CASC', 'PARAGUAY CASC'])[1 + i % 2],
+  1,
+  i % 2 = 0,
+  2090.91 + i,
+  'INTER',
+  (ARRAY['Pending for Match', 'Approved'])[1 + i % 2],
+  (ARRAY['Received', 'Settled'])[1 + i % 2],
+  CASE WHEN i = 1 THEN 'Factura recibida por correo' END,
+  TIMESTAMP '2026-05-21 09:00' + (i || ' days')::interval,
+  TIMESTAMP '2026-05-21 08:40' + (i || ' days')::interval,
+  'Invoice ' || (2040 + i),
+  '<p>Please find attached invoice <b>' || (2040 + i) || '</b>.</p>',
+  'billing' || i || '@vendor.example.com',
+  'lfp.reception@cargill.example.com; lfp.match@cargill.example.com',
+  'ap.latam@cargill.example.com'
+FROM generate_series(1, 6) AS i;
 
-INSERT INTO gold.tbl_lfp_ccpp (col_id, col_isdeleted, col_name, col_bmcrf_link_invoice__c, col_bmcrf_cuit__c,
-  col_bmcrf_km_soe__c, col_bmcrf_tn_soe__c, col_bmcrf_unitprice_soe__c)
-SELECT 'a0LCP' || lpad(n::text, 13, '0'), FALSE, 'LCCPP-' || n, 'a0LFP0000000000001', '40144530014',
-  28.77, 28.49, 31.8
+-- LFP CCPP lines: 4 on the first invoice (the columns of the Figma CCPP tab).
+INSERT INTO gold.tbl_lfp_ccpp (
+  col_id, col_isdeleted, col_name, col_bmcrf_link_invoice__c, col_bmcrf_cuit__c, col_bmcrf_doc_legal__c,
+  col_bmcrf_id_viaje__c, col_bmcrf_fecha_viaje__c, col_bmcrf_country_station__c, col_bmcrf_address_book__c,
+  col_bmcrf_transportista__c, col_bmcrf_origen__c, col_bmcrf_producto__c, col_bmcrf_destination__c,
+  col_bmcrf_status__c, col_bmcrf_cod_producto__c, col_bmcrf_km_soe__c, col_bmcrf_tn_soe__c,
+  col_bmcrf_unitprice_soe__c, col_bmcrf_km_fc__c, col_bmcrf_tn_fc__c, col_bmcrf_unitprice_fc__c,
+  col_bmcrf_km_difference__c, col_bmcrf_tn_difference__c, col_bmcrf_price_difference__c,
+  col_bmcrf_cbs_observation__c, col_bmcrf_ccpp_cbs_observation__c, col_bmcrf_subtotal_line__c,
+  col_bmcrf_admin_observation__c, col_bmcrf_commercial_observation__c, col_bmcrf_cbs_question_answers__c,
+  col_bmcrf_observation__c
+)
+SELECT
+  'a0LCP' || lpad(n::text, 13, '0'), FALSE, 'LCCPP-' || lpad(n::text, 4, '0'), 'a0LFP0000000000001', '40144530014',
+  (836465 + n)::text, (836465 + n)::text, DATE '2026-04-30' + n, 'URUGUAY CASC', '35290801',
+  'BIANCHI POL Y ASOCIAD', (ARRAY['HORACIO BIANCHI', 'COSMOPOLITA'])[1 + n % 2], 'SOJA', 'NUEVA PALMIRA 1',
+  'Linea Citrix', 'SOJA', 36, 28.77, 31.8, 36, 28.49, 31.8,
+  0, -0.28, 0, 'None', NULL, 522.73 + n,
+  NULL, NULL, NULL, (ARRAY['VOLCADORA/ALEPO', 'CEPA'])[1 + n % 2]
 FROM generate_series(1, 4) AS n;
 
--- Attachments on the first FP invoice (files are at storage/attachments/<col_s3relativepath>) and two preview logs.
+-- Attachments (files are at storage/attachments/<col_s3relativepath>).
+-- 00PFRP…003 is soft-deleted; 00POTH…001 belongs to a record outside FRP and must never be served.
 INSERT INTO gold.tbl_attachment (
   col_id, col_parentid, col_isdeleted, col_name, col_contenttype, col_bodylength,
   col_createddate, col_lastmodifieddate, col_s3relativepath, col_s3absolutepath, col_created_by, col_created_by_user
@@ -156,9 +249,26 @@ VALUES
    's3://local-bucket/frp/a0FRP0000000000001/gp-tool-invoice.pdf', 'seed', 'Reception Team'),
   ('00PFRP000000000003', 'a0FRP0000000000001', TRUE, 'deleted-draft.pdf', 'application/pdf', 1024,
    '2026-07-02 08:07', '2026-07-02 08:07', 'frp/a0FRP0000000000001/deleted-draft.pdf',
-   's3://local-bucket/frp/a0FRP0000000000001/deleted-draft.pdf', 'seed', 'Reception Team');
+   's3://local-bucket/frp/a0FRP0000000000001/deleted-draft.pdf', 'seed', 'Reception Team'),
+  ('00PROS000000000001', 'a0ROS0000000000001', FALSE, 'rosario-go-freight-invoice.pdf', 'application/pdf', 80211,
+   '2020-08-22 07:20', '2020-08-22 07:20', 'rso/a0ROS0000000000001/rosario-go-freight-invoice.pdf',
+   's3://local-bucket/rso/a0ROS0000000000001/rosario-go-freight-invoice.pdf', 'seed', 'VIP Team'),
+  ('00PLFP000000000001', 'a0LFP0000000000001', FALSE, 'latam-freight-process-invoice.pdf', 'application/pdf', 81002,
+   '2026-05-22 08:45', '2026-05-22 08:45', 'lfp/a0LFP0000000000001/latam-freight-process-invoice.pdf',
+   's3://local-bucket/lfp/a0LFP0000000000001/latam-freight-process-invoice.pdf', 'seed', 'LFP Match Team'),
+  ('00POTH000000000001', 'a0OTHER00000000001', FALSE, 'not-an-frp-file.pdf', 'application/pdf', 1024,
+   '2026-07-02 08:08', '2026-07-02 08:08', 'other/not-an-frp-file.pdf',
+   's3://local-bucket/other/not-an-frp-file.pdf', 'seed', 'Other App');
 
+-- Download history (tbl_attachment_view_logs holds one row per download) and the matching counters.
 INSERT INTO gold.tbl_attachment_view_logs (col_attachment_id, col_user_id, col_user_name, col_viewed_at)
 VALUES
   ('00PFRP000000000001', '2', 'Guido Paladino', '2026-11-20 10:15+05:30'),
-  ('00PFRP000000000001', '3', 'Veronica Cavalleri', '2026-11-21 16:40+05:30');
+  ('00PFRP000000000001', '3', 'Veronica Cavalleri', '2026-11-21 16:40+05:30'),
+  ('00PROS000000000001', '3', 'Veronica Cavalleri', '2026-11-22 09:05+05:30');
+
+UPDATE gold.tbl_attachment a
+SET    col_download_count = l.n, col_download_timestamp = l.last_at AT TIME ZONE 'UTC'
+FROM  (SELECT col_attachment_id, COUNT(*) AS n, MAX(col_viewed_at) AS last_at
+       FROM gold.tbl_attachment_view_logs GROUP BY col_attachment_id) l
+WHERE  a.col_id = l.col_attachment_id;

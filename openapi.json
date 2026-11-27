@@ -1,703 +1,2048 @@
 {
-  "openapi": "3.0.3",
+  "openapi": "3.0.0",
   "info": {
-    "title": "Cargill Freight Processing API",
+    "title": "Cargill FRP API",
     "version": "1.0.0",
-    "description": "Read-only REST API over the Cargill payment-processing invoices (GP, SJO, ROSPBU).\nInvoices can only be read; users and team membership (access control) can be managed.\n\n**Auth**: call `POST /auth/login`, then click **Authorize** and paste the returned `token`.\nDemo users (password `password`): `admin@cargill.com` (Admin), `GP.user@cargill.com`, `sjo.user@cargill.com`, `rospbu.user@cargill.com`.\n\n**Errors** are `{ \"message\": \"...\" }`; validation errors also carry `details`.\nDatabase function errors map CA400 → 400, CA404 → 404, CA409 → 409.\n\n[Download this OpenAPI JSON](/api/docs/openapi.json?download=1)"
+    "description": "Read-only archive API for Rosario GO, Freight Processing and LATAM Freight Processing, plus Admin user management. Protected endpoints need an Azure AD Bearer token. App endpoints are for the `user` role; Admin endpoints for `sysadmin`."
   },
   "servers": [
     {
-      "url": "/api",
-      "description": "This server"
+      "url": "/"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "BearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Azure AD access token for this API (audience api://<AZURE_AD_CLIENT_ID>)."
+      }
+    },
+    "schemas": {
+      "ApiError": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": false
+          },
+          "message": {
+            "type": "string",
+            "example": "Invoice not found."
+          },
+          "errors": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Validation errors by field (422 only)",
+            "example": {
+              "id": "id is required"
+            }
+          }
+        }
+      },
+      "Pagination": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "example": 40
+          },
+          "page": {
+            "type": "integer",
+            "example": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "example": 10
+          },
+          "totalPages": {
+            "type": "integer",
+            "example": 4
+          },
+          "hasNextPage": {
+            "type": "boolean",
+            "example": true
+          },
+          "hasPrevPage": {
+            "type": "boolean",
+            "example": false
+          }
+        }
+      },
+      "InvoiceIdRequest": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 15,
+            "maxLength": 18,
+            "description": "Invoice record id (col_id), as returned by get-invoices"
+          }
+        }
+      },
+      "CcppPageRequest": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 15,
+            "maxLength": 18,
+            "description": "Invoice record id (col_id)"
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 8
+          }
+        }
+      },
+      "FilterOptions": {
+        "type": "object",
+        "properties": {
+          "filterKey": {
+            "type": "string",
+            "example": "status"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "Approved",
+              "Settled"
+            ]
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "More than 1000 values matched; narrow the search or other filters"
+          }
+        }
+      },
+      "InvoiceEmail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "invoiceId": {
+            "type": "string",
+            "nullable": true
+          },
+          "from": {
+            "type": "string",
+            "nullable": true,
+            "description": "col_bmcrf_clientemail__c"
+          },
+          "to": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true,
+            "description": "LATAM only (col_bmcrf_toemailaddress__c, split on ; and ,); null elsewhere"
+          },
+          "cc": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true,
+            "description": "LATAM only (col_bmcrf_ccaddress__c); null elsewhere"
+          },
+          "subject": {
+            "type": "string",
+            "nullable": true
+          },
+          "body": {
+            "type": "string",
+            "nullable": true,
+            "description": "As stored; may contain HTML. Sanitize before rendering."
+          },
+          "receivedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        }
+      },
+      "AttachmentRow": {
+        "type": "object",
+        "properties": {
+          "attachmentId": {
+            "type": "string",
+            "example": "00PFRP000000000001"
+          },
+          "fileName": {
+            "type": "string",
+            "nullable": true,
+            "example": "freight-processing-invoice.pdf"
+          },
+          "contentType": {
+            "type": "string",
+            "nullable": true,
+            "example": "application/pdf"
+          },
+          "sizeBytes": {
+            "type": "number",
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdDate": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "lastModifiedDate": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "uploadedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "downloadCount": {
+            "type": "integer",
+            "description": "Recorded downloads"
+          }
+        }
+      },
+      "AttachmentLink": {
+        "type": "object",
+        "properties": {
+          "attachmentId": {
+            "type": "string"
+          },
+          "disposition": {
+            "type": "string",
+            "enum": [
+              "inline",
+              "attachment"
+            ]
+          },
+          "url": {
+            "type": "string",
+            "description": "Open directly; no bearer token needed"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "contentType": {
+            "type": "string",
+            "example": "application/pdf"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DownloadHistory": {
+        "type": "object",
+        "properties": {
+          "attachmentId": {
+            "type": "string"
+          },
+          "fileName": {
+            "type": "string",
+            "nullable": true
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "userId": {
+                  "type": "string",
+                  "example": "2"
+                },
+                "userName": {
+                  "type": "string",
+                  "example": "Guido Paladino"
+                },
+                "role": {
+                  "type": "string",
+                  "enum": [
+                    "sysadmin",
+                    "user"
+                  ],
+                  "nullable": true,
+                  "description": "Current role; null if the user was deleted since"
+                },
+                "downloadedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/Pagination"
+          }
+        }
+      },
+      "UserProfile": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "example": "2"
+          },
+          "userGuid": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "userName": {
+            "type": "string",
+            "nullable": true,
+            "example": "Guido Paladino"
+          },
+          "email": {
+            "type": "string",
+            "example": "guido_paladino@cargill.local"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "sysadmin",
+              "user"
+            ]
+          },
+          "lastLoginAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "appType": {
+            "type": "string",
+            "example": "FRP"
+          }
+        }
+      },
+      "AppUser": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "example": "2"
+          },
+          "userGuid": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "userName": {
+            "type": "string",
+            "nullable": true
+          },
+          "email": {
+            "type": "string"
+          },
+          "phoneNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "workLocation": {
+            "type": "string",
+            "nullable": true
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "sysadmin",
+              "user"
+            ]
+          },
+          "lastLoginAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "createdBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        }
+      },
+      "RsoInvoiceListRow": {
+        "type": "object",
+        "description": "Rosario GO landing row (gold.tbl_ros_invoice)",
+        "properties": {
+          "id": {
+            "type": "string",
+            "nullable": false,
+            "description": "Column: col_id"
+          },
+          "invoiceId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_name"
+          },
+          "emailReceptionDate": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Column: col_bmcrf_email_reception_date__c"
+          },
+          "status": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_status__c"
+          },
+          "firstInvoiceNumber": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_1_invoice_number__c"
+          },
+          "secondInvoiceNumber": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_2_invoice_number__c"
+          },
+          "countryStation": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_country_stations__c"
+          },
+          "vendorName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_vendor_name__c"
+          },
+          "cuit": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_cuit__c"
+          }
+        }
+      },
+      "RsoInvoiceDetails": {
+        "type": "object",
+        "description": "Rosario GO Details tab (gold.tbl_ros_invoice)",
+        "properties": {
+          "id": {
+            "type": "string",
+            "nullable": false,
+            "description": "Column: col_id"
+          },
+          "invoiceId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_name"
+          },
+          "firstInvoiceNumber": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_1_invoice_number__c"
+          },
+          "secondInvoiceNumber": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_2_invoice_number__c"
+          },
+          "cuit": {
+            "type": "string",
+            "nullable": true,
+            "description": "Provisional mapping from the Figma label. Column: col_bmcrf_cuit_formula__c"
+          },
+          "vendorLegalName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_vendor_name__c"
+          },
+          "invoiceDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "Column: col_bmcrf_invoice_date__c"
+          },
+          "invoiceExpiryDate": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Column: col_bmcrf_invoice_expiry_date__c"
+          },
+          "creditNote": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "Column: col_bmcrf_credit_note__c"
+          },
+          "invoiceNoOfLines": {
+            "type": "number",
+            "nullable": true,
+            "description": "Column: col_bmcrf_invoice_number_of_lines__c"
+          },
+          "invoiceSubtotal": {
+            "type": "number",
+            "nullable": true,
+            "description": "Column: col_bmcrf_invoice_subtotal__c"
+          },
+          "invoiceSubtotalWithTax": {
+            "type": "number",
+            "nullable": true,
+            "description": "Column: col_bmcrf_invoice_subtotal_with_tax__c"
+          },
+          "countryStation": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_country_stations__c"
+          },
+          "stage": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_stage__c"
+          },
+          "status": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_status__c"
+          },
+          "highPriority": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "Column: col_bmcrf_high_priority__c"
+          },
+          "totalPrice": {
+            "type": "number",
+            "nullable": true,
+            "description": "Provisional mapping from the Figma label. Column: col_bmcrf_ccpp_total__c"
+          },
+          "receptionObservation": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_observation__c"
+          },
+          "analysedDate": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Column: col_bmcrf_analysed_date__c"
+          },
+          "settlementNumber": {
+            "type": "number",
+            "nullable": true,
+            "description": "Column: col_bmcrf_settlement_number__c"
+          },
+          "settlementDate": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Column: col_bmcrf_settlement_date__c"
+          },
+          "vipDate": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Column: col_bmcrf_vip_date__c"
+          },
+          "changeOwner": {
+            "type": "string",
+            "nullable": true,
+            "description": "Owner's Salesforce id, not a name. Column: col_ownerid"
+          },
+          "commercial": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "Provisional mapping from the Figma label \"Commercial\" (weakest guess). Column: col_bmcrf_is_commercial_approval_required__c"
+          }
+        }
+      },
+      "RsoCcppRow": {
+        "type": "object",
+        "description": "Rosario GO CCPP line (gold.tbl_ros_ccpp)",
+        "properties": {
+          "id": {
+            "type": "string",
+            "nullable": false,
+            "description": "Column: col_id"
+          },
+          "cuit": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_cuit__c"
+          },
+          "ccpp": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_ccpp__c"
+          },
+          "countryStation": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_country_station__c"
+          },
+          "tpDoc": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_tp_doc__c"
+          },
+          "nroDoc": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_nro_doc__c"
+          },
+          "dtDeparture": {
+            "type": "string",
+            "nullable": true,
+            "description": "VARCHAR. Column: col_bmcrf_dt_departure__c"
+          },
+          "dtRecep": {
+            "type": "string",
+            "nullable": true,
+            "description": "VARCHAR, e.g. 7/15/20. Column: col_bmcrf_dt_recep__c"
+          },
+          "origin": {
+            "type": "string",
+            "nullable": true,
+            "description": "Figma \"NO ORIGIN\". Column: col_bmcrf_no_origin__c"
+          },
+          "destination": {
+            "type": "string",
+            "nullable": true,
+            "description": "Figma \"NO DESTINATION\". Column: col_bmcrf_no_destination__c"
+          },
+          "product": {
+            "type": "string",
+            "nullable": true,
+            "description": "Figma \"NO PROD\". Column: col_bmcrf_no_prod__c"
+          },
+          "carrier": {
+            "type": "string",
+            "nullable": true,
+            "description": "Figma \"NO CARRIER\". Column: col_bmcrf_no_carrier__c"
+          },
+          "truckLicensePlate": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_truck_license_plate__c"
+          },
+          "trailerLicensePlate": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_trailer_license_plate__c"
+          },
+          "kmSoe": {
+            "type": "number",
+            "nullable": true,
+            "description": "Column: col_bmcrf_km_soe__c"
+          },
+          "tnSoe": {
+            "type": "number",
+            "nullable": true,
+            "description": "Column: col_bmcrf_tn_soe__c"
+          },
+          "unitPriceSoe": {
+            "type": "number",
+            "nullable": true,
+            "description": "Column: col_bmcrf_unitprice_soe__c"
+          },
+          "kmFc": {
+            "type": "number",
+            "nullable": true,
+            "description": "Column: col_bmcrf_km_fc__c"
+          },
+          "tnFc": {
+            "type": "number",
+            "nullable": true,
+            "description": "Column: col_bmcrf_tn_fc__c"
+          },
+          "unitPriceFc": {
+            "type": "number",
+            "nullable": true,
+            "description": "Column: col_bmcrf_unitprice_fc__c"
+          },
+          "observation": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_observation__c"
+          },
+          "cbsObservation": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_cbs_observation__c"
+          },
+          "cbsObsQuestion": {
+            "type": "string",
+            "nullable": true,
+            "description": "Provisional: no column is named after this header. Column: col_bmcrf_ccpp_cbs_observation__c"
+          },
+          "transfer": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_transfer__c"
+          },
+          "subtotalLine": {
+            "type": "number",
+            "nullable": true,
+            "description": "Column: col_bmcrf_subtotal_line__c"
+          },
+          "kmDifference": {
+            "type": "number",
+            "nullable": true,
+            "description": "Column: col_bmcrf_km_difference__c"
+          },
+          "tnDifference": {
+            "type": "number",
+            "nullable": true,
+            "description": "Column: col_bmcrf_tn_difference__c"
+          },
+          "priceDifference": {
+            "type": "number",
+            "nullable": true,
+            "description": "Column: col_bmcrf_price_difference__c"
+          },
+          "cbsQuestionAnswers": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_cbs_question_answers__c"
+          },
+          "adminObservation": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_admin_observation__c"
+          },
+          "commercialObservation": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_commercial_observation__c"
+          }
+        }
+      },
+      "RsoGetInvoicesRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 10
+          },
+          "globalSearch": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Case-insensitive \"contains\" match across the landing columns: invoiceId, status, firstInvoiceNumber, secondInvoiceNumber, countryStation, vendorName, cuit"
+          },
+          "sort": {
+            "type": "array",
+            "maxItems": 5,
+            "description": "Applied in order. Default: emailReceptionDate desc.",
+            "items": {
+              "type": "object",
+              "required": [
+                "col",
+                "dir"
+              ],
+              "properties": {
+                "col": {
+                  "type": "string",
+                  "enum": [
+                    "invoiceId",
+                    "emailReceptionDate",
+                    "status",
+                    "firstInvoiceNumber",
+                    "secondInvoiceNumber",
+                    "countryStation",
+                    "vendorName",
+                    "cuit"
+                  ]
+                },
+                "dir": {
+                  "type": "string",
+                  "enum": [
+                    "asc",
+                    "desc"
+                  ]
+                }
+              }
+            }
+          },
+          "status": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Matches any of the values (a single string is accepted too). Options come from get-filter-options with filterKey \"status\". Column: col_bmcrf_status__c"
+          },
+          "stage": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Matches any of the values (a single string is accepted too). Options come from get-filter-options with filterKey \"stage\". Column: col_bmcrf_stage__c"
+          },
+          "countryStation": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Matches any of the values (a single string is accepted too). Options come from get-filter-options with filterKey \"countryStation\". Column: col_bmcrf_country_stations__c"
+          },
+          "emailReceptionDateFrom": {
+            "type": "string",
+            "format": "date",
+            "description": "From date. Column: col_bmcrf_email_reception_date__c. Both bounds inclusive, by UTC calendar day."
+          },
+          "emailReceptionDateTo": {
+            "type": "string",
+            "format": "date",
+            "description": "To date. Column: col_bmcrf_email_reception_date__c. Both bounds inclusive, by UTC calendar day."
+          },
+          "invoiceDateFrom": {
+            "type": "string",
+            "format": "date",
+            "description": "From date. Column: col_bmcrf_invoice_date__c. Both bounds inclusive, by UTC calendar day."
+          },
+          "invoiceDateTo": {
+            "type": "string",
+            "format": "date",
+            "description": "To date. Column: col_bmcrf_invoice_date__c. Both bounds inclusive, by UTC calendar day."
+          }
+        }
+      },
+      "RsoFilterOptionsRequest": {
+        "type": "object",
+        "required": [
+          "filterKey"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "filterKey": {
+            "type": "string",
+            "enum": [
+              "status",
+              "stage",
+              "countryStation"
+            ],
+            "description": "The dropdown to fill. Its own current value is ignored."
+          },
+          "globalSearch": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Case-insensitive \"contains\" match across the landing columns: invoiceId, status, firstInvoiceNumber, secondInvoiceNumber, countryStation, vendorName, cuit"
+          },
+          "status": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Matches any of the values (a single string is accepted too). Options come from get-filter-options with filterKey \"status\". Column: col_bmcrf_status__c"
+          },
+          "stage": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Matches any of the values (a single string is accepted too). Options come from get-filter-options with filterKey \"stage\". Column: col_bmcrf_stage__c"
+          },
+          "countryStation": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Matches any of the values (a single string is accepted too). Options come from get-filter-options with filterKey \"countryStation\". Column: col_bmcrf_country_stations__c"
+          },
+          "emailReceptionDateFrom": {
+            "type": "string",
+            "format": "date",
+            "description": "From date. Column: col_bmcrf_email_reception_date__c. Both bounds inclusive, by UTC calendar day."
+          },
+          "emailReceptionDateTo": {
+            "type": "string",
+            "format": "date",
+            "description": "To date. Column: col_bmcrf_email_reception_date__c. Both bounds inclusive, by UTC calendar day."
+          },
+          "invoiceDateFrom": {
+            "type": "string",
+            "format": "date",
+            "description": "From date. Column: col_bmcrf_invoice_date__c. Both bounds inclusive, by UTC calendar day."
+          },
+          "invoiceDateTo": {
+            "type": "string",
+            "format": "date",
+            "description": "To date. Column: col_bmcrf_invoice_date__c. Both bounds inclusive, by UTC calendar day."
+          }
+        }
+      },
+      "FpInvoiceListRow": {
+        "type": "object",
+        "description": "Freight Processing landing row (gold.tbl_frp_invoice)",
+        "properties": {
+          "id": {
+            "type": "string",
+            "nullable": false,
+            "description": "Column: col_id"
+          },
+          "invoiceId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_name"
+          },
+          "receptionDate": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "The sheet gives the API name as the column; mapped to col_bmcrf_reception_date_time__c. Column: col_bmcrf_reception_date_time__c"
+          },
+          "emailReceptionDate": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Column: col_bmcrf_email_reception_date__c"
+          },
+          "firstInvoiceNumber": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Column: col_bmcrf_1_invoice_number__c"
+          },
+          "secondInvoiceNumber": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_2_invoice_number__c"
+          },
+          "countryStation": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_country_stations__c"
+          },
+          "vendorName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_vendor_name__c"
+          },
+          "cuit": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_cuit__c"
+          },
+          "status": {
+            "type": "string",
+            "nullable": true,
+            "description": "On the Figma landing table, not in the mapping sheet. Column: col_bmcrf_status__c"
+          }
+        }
+      },
+      "FpInvoiceDetails": {
+        "type": "object",
+        "description": "Freight Processing Details tab (gold.tbl_frp_invoice)",
+        "properties": {
+          "id": {
+            "type": "string",
+            "nullable": false,
+            "description": "Column: col_id"
+          },
+          "invoiceId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_name"
+          },
+          "firstInvoiceNumber": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Column: col_bmcrf_1_invoice_number__c"
+          },
+          "secondInvoiceNumber": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_2_invoice_number__c"
+          },
+          "cuit": {
+            "type": "string",
+            "description": "Whole number sent as a string so no digit is lost. Column: col_bmcrf_cuit_formula__c",
+            "nullable": true
+          },
+          "vendorLegalName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_vendor_name__c"
+          },
+          "invoiceDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "Column: col_bmcrf_invoice_date__c"
+          },
+          "expiryDays": {
+            "type": "string",
+            "nullable": true,
+            "description": "e.g. \"15 Days\". Column: col_bmcrf_expiry_days__c"
+          },
+          "invoiceExpiryDate": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Column: col_bmcrf_invoice_expiry_date__c"
+          },
+          "supportTeam": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "Column: col_bmcrf_support_team__c"
+          },
+          "preSettlementNumber": {
+            "type": "number",
+            "nullable": true,
+            "description": "Column: col_bmcrf_pre_settlement_number__c"
+          },
+          "creditNote": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "Column: col_bmcrf_credit_note__c"
+          },
+          "invoiceSubtotal": {
+            "type": "number",
+            "nullable": true,
+            "description": "Column: col_bmcrf_invoice_subtotal__c"
+          },
+          "invoiceSubtotalWithTax": {
+            "type": "number",
+            "nullable": true,
+            "description": "Column: col_bmcrf_invoice_subtotal_with_tax__c"
+          },
+          "code": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Column: col_bmcrf_code__c"
+          },
+          "invoiceNoOfLines": {
+            "type": "number",
+            "nullable": true,
+            "description": "Column: col_bmcrf_invoice_number_of_lines__c"
+          },
+          "stage": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_stage__c"
+          },
+          "status": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_status__c"
+          },
+          "highPriority": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "Column: col_bmcrf_high_priority__c"
+          },
+          "totalPrice": {
+            "type": "number",
+            "nullable": true,
+            "description": "Column: col_bmcrf_ccpp_total__c"
+          },
+          "receptionObservation": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_observation__c"
+          },
+          "inclusionDate": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Column: col_bmcrf_vip_date__c"
+          },
+          "csErpApprovalDate": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Column: col_bmcrf_cs_erp_approval_date__c"
+          },
+          "validateDate": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Column: col_bmcrf_validate_date__c"
+          },
+          "changeOwner": {
+            "type": "string",
+            "nullable": true,
+            "description": "Owner's Salesforce id, not a name. Column: col_ownerid"
+          },
+          "fce": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "Column: col_bmcrf_logistica__c"
+          },
+          "countryStation": {
+            "type": "string",
+            "nullable": true,
+            "description": "On the Figma Details tab, not in the mapping sheet. Column: col_bmcrf_country_stations__c"
+          }
+        }
+      },
+      "FpCcppRow": {
+        "type": "object",
+        "description": "Freight Processing CCPP line (gold.tbl_frp_ccpp)",
+        "properties": {
+          "id": {
+            "type": "string",
+            "nullable": false,
+            "description": "Column: col_id"
+          },
+          "cuit": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_cuit__c"
+          },
+          "docLegal": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_doc_legal__c"
+          },
+          "loadFicha": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_load_ficha__c"
+          },
+          "fecha": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "Column: col_bmcrf_fecha__c"
+          },
+          "bpName": {
+            "type": "string",
+            "nullable": true,
+            "description": "\"Nomble BP\". Column: col_bmcrf_country_station__c"
+          },
+          "bp": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Column: col_bmcrf_bp__c"
+          },
+          "tipoOperFlete": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_tipo_oper_flete__c"
+          },
+          "producto": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_producto__c"
+          },
+          "emitDocLegal": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_emit_doc_legal__c"
+          },
+          "status": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_status__c"
+          },
+          "valor": {
+            "type": "number",
+            "nullable": true,
+            "description": "Column: col_bmcrf_valor__c"
+          },
+          "km": {
+            "type": "number",
+            "nullable": true,
+            "description": "Column: col_bmcrf_km_soe__c"
+          },
+          "toneladas": {
+            "type": "number",
+            "nullable": true,
+            "description": "Column: col_bmcrf_tn_soe__c"
+          },
+          "tarifaUnitaria": {
+            "type": "number",
+            "nullable": true,
+            "description": "Column: col_bmcrf_unitprice_soe__c"
+          },
+          "kmFc": {
+            "type": "number",
+            "nullable": true,
+            "description": "Column: col_bmcrf_km_fc__c"
+          },
+          "toneladasFc": {
+            "type": "number",
+            "nullable": true,
+            "description": "Column: col_bmcrf_tn_fc__c"
+          },
+          "kmDifference": {
+            "type": "number",
+            "nullable": true,
+            "description": "Column: col_bmcrf_km_difference__c"
+          },
+          "toneladasDifference": {
+            "type": "number",
+            "nullable": true,
+            "description": "Column: col_bmcrf_tn_difference__c"
+          },
+          "tarifaUnitariaDifference": {
+            "type": "number",
+            "nullable": true,
+            "description": "The sheet maps this to the same column as tarifaUnitariaFc; pending confirmation. Column: col_bmcrf_unitprice_fc__c"
+          },
+          "cbsObservation": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_cbs_observation__c"
+          },
+          "cbsObsQuestion": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_cbs_question_answers__c"
+          },
+          "subtotal": {
+            "type": "number",
+            "nullable": true,
+            "description": "Column: col_bmcrf_subtotal_line__c"
+          },
+          "addressTrans": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_ab_transporte__c"
+          },
+          "tarifaUnitariaFc": {
+            "type": "number",
+            "nullable": true,
+            "description": "Column: col_bmcrf_unitprice_fc__c"
+          }
+        }
+      },
+      "FpGetInvoicesRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 10
+          },
+          "globalSearch": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Case-insensitive \"contains\" match across the landing columns: invoiceId, firstInvoiceNumber, secondInvoiceNumber, countryStation, vendorName, cuit, status"
+          },
+          "sort": {
+            "type": "array",
+            "maxItems": 5,
+            "description": "Applied in order. Default: receptionDate desc.",
+            "items": {
+              "type": "object",
+              "required": [
+                "col",
+                "dir"
+              ],
+              "properties": {
+                "col": {
+                  "type": "string",
+                  "enum": [
+                    "invoiceId",
+                    "receptionDate",
+                    "emailReceptionDate",
+                    "firstInvoiceNumber",
+                    "secondInvoiceNumber",
+                    "countryStation",
+                    "vendorName",
+                    "cuit",
+                    "status"
+                  ]
+                },
+                "dir": {
+                  "type": "string",
+                  "enum": [
+                    "asc",
+                    "desc"
+                  ]
+                }
+              }
+            }
+          },
+          "status": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Matches any of the values (a single string is accepted too). Options come from get-filter-options with filterKey \"status\". Column: col_bmcrf_status__c"
+          },
+          "stage": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Matches any of the values (a single string is accepted too). Options come from get-filter-options with filterKey \"stage\". Column: col_bmcrf_stage__c"
+          },
+          "countryStation": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Matches any of the values (a single string is accepted too). Options come from get-filter-options with filterKey \"countryStation\". Column: col_bmcrf_country_stations__c"
+          },
+          "receptionDateFrom": {
+            "type": "string",
+            "format": "date",
+            "description": "From date. Column: col_bmcrf_reception_date_time__c. Both bounds inclusive, by UTC calendar day."
+          },
+          "receptionDateTo": {
+            "type": "string",
+            "format": "date",
+            "description": "To date. Column: col_bmcrf_reception_date_time__c. Both bounds inclusive, by UTC calendar day."
+          },
+          "emailReceptionDateFrom": {
+            "type": "string",
+            "format": "date",
+            "description": "From date. Column: col_bmcrf_email_reception_date__c. Both bounds inclusive, by UTC calendar day."
+          },
+          "emailReceptionDateTo": {
+            "type": "string",
+            "format": "date",
+            "description": "To date. Column: col_bmcrf_email_reception_date__c. Both bounds inclusive, by UTC calendar day."
+          },
+          "invoiceDateFrom": {
+            "type": "string",
+            "format": "date",
+            "description": "From date. Column: col_bmcrf_invoice_date__c. Both bounds inclusive, by UTC calendar day."
+          },
+          "invoiceDateTo": {
+            "type": "string",
+            "format": "date",
+            "description": "To date. Column: col_bmcrf_invoice_date__c. Both bounds inclusive, by UTC calendar day."
+          }
+        }
+      },
+      "FpFilterOptionsRequest": {
+        "type": "object",
+        "required": [
+          "filterKey"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "filterKey": {
+            "type": "string",
+            "enum": [
+              "status",
+              "stage",
+              "countryStation"
+            ],
+            "description": "The dropdown to fill. Its own current value is ignored."
+          },
+          "globalSearch": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Case-insensitive \"contains\" match across the landing columns: invoiceId, firstInvoiceNumber, secondInvoiceNumber, countryStation, vendorName, cuit, status"
+          },
+          "status": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Matches any of the values (a single string is accepted too). Options come from get-filter-options with filterKey \"status\". Column: col_bmcrf_status__c"
+          },
+          "stage": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Matches any of the values (a single string is accepted too). Options come from get-filter-options with filterKey \"stage\". Column: col_bmcrf_stage__c"
+          },
+          "countryStation": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Matches any of the values (a single string is accepted too). Options come from get-filter-options with filterKey \"countryStation\". Column: col_bmcrf_country_stations__c"
+          },
+          "receptionDateFrom": {
+            "type": "string",
+            "format": "date",
+            "description": "From date. Column: col_bmcrf_reception_date_time__c. Both bounds inclusive, by UTC calendar day."
+          },
+          "receptionDateTo": {
+            "type": "string",
+            "format": "date",
+            "description": "To date. Column: col_bmcrf_reception_date_time__c. Both bounds inclusive, by UTC calendar day."
+          },
+          "emailReceptionDateFrom": {
+            "type": "string",
+            "format": "date",
+            "description": "From date. Column: col_bmcrf_email_reception_date__c. Both bounds inclusive, by UTC calendar day."
+          },
+          "emailReceptionDateTo": {
+            "type": "string",
+            "format": "date",
+            "description": "To date. Column: col_bmcrf_email_reception_date__c. Both bounds inclusive, by UTC calendar day."
+          },
+          "invoiceDateFrom": {
+            "type": "string",
+            "format": "date",
+            "description": "From date. Column: col_bmcrf_invoice_date__c. Both bounds inclusive, by UTC calendar day."
+          },
+          "invoiceDateTo": {
+            "type": "string",
+            "format": "date",
+            "description": "To date. Column: col_bmcrf_invoice_date__c. Both bounds inclusive, by UTC calendar day."
+          }
+        }
+      },
+      "LfpInvoiceListRow": {
+        "type": "object",
+        "description": "LATAM landing row (gold.tbl_lfp_invoice)",
+        "properties": {
+          "id": {
+            "type": "string",
+            "nullable": false,
+            "description": "Column: col_id"
+          },
+          "invoiceId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_name"
+          },
+          "emailReceptionDate": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Column: col_bmcrf_email_reception_date__c"
+          },
+          "status": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_status__c"
+          },
+          "firstInvoiceNumber": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Column: col_bmcrf_1_invoice_number__c"
+          },
+          "secondInvoiceNumber": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_2_invoice_number__c"
+          },
+          "countryBusiness": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_country_business__c"
+          },
+          "vendorName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_vendor_name__c"
+          },
+          "taxId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_tax_id__c"
+          }
+        }
+      },
+      "LfpInvoiceDetails": {
+        "type": "object",
+        "description": "LATAM Details tab (gold.tbl_lfp_invoice)",
+        "properties": {
+          "id": {
+            "type": "string",
+            "nullable": false,
+            "description": "Column: col_id"
+          },
+          "invoiceId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_name"
+          },
+          "firstInvoiceNumber": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Column: col_bmcrf_1_invoice_number__c"
+          },
+          "secondInvoiceNumber": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_2_invoice_number__c"
+          },
+          "taxId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_tax_id__c"
+          },
+          "vendorLegalName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_vendor_name__c"
+          },
+          "ab": {
+            "type": "string",
+            "nullable": true,
+            "description": "Provisional mapping from the Figma label \"AB\". Column: col_bmcrf_vendor_ab_number__c"
+          },
+          "documentType": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_document_type__c"
+          },
+          "invoiceDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "Column: col_bmcrf_invoice_date__c"
+          },
+          "applicationSettlement": {
+            "type": "string",
+            "nullable": true,
+            "description": "Provisional mapping from the Figma label \"Application - Settlement\" (guess). Column: col_bmcrf_settlement_date__c"
+          },
+          "creditNote": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "Column: col_bmcrf_credit_note__c"
+          },
+          "amount": {
+            "type": "number",
+            "nullable": true,
+            "description": "Column: col_bmcrf_amount__c"
+          },
+          "tax": {
+            "type": "number",
+            "nullable": true,
+            "description": "Column: col_bmcrf_tax__c"
+          },
+          "countryBusiness": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_country_business__c"
+          },
+          "invoiceNoOfLines": {
+            "type": "number",
+            "nullable": true,
+            "description": "Column: col_bmcrf_invoice_number_of_lines__c"
+          },
+          "highPriority": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "Column: col_bmcrf_high_priority__c"
+          },
+          "totalPrice": {
+            "type": "number",
+            "nullable": true,
+            "description": "Provisional mapping from the Figma label. Column: col_bmcrf_ccpp_total__c"
+          },
+          "receptionObservation": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_observation__c"
+          },
+          "stage": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_stage__c"
+          },
+          "status": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_status__c"
+          },
+          "additionalInformation": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_additional_information__c"
+          },
+          "changeOwner": {
+            "type": "string",
+            "nullable": true,
+            "description": "Owner's Salesforce id, not a name. Column: col_ownerid"
+          }
+        }
+      },
+      "LfpCcppRow": {
+        "type": "object",
+        "description": "LATAM CCPP line (gold.tbl_lfp_ccpp)",
+        "properties": {
+          "id": {
+            "type": "string",
+            "nullable": false,
+            "description": "Column: col_id"
+          },
+          "taxId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Provisional: no tbl_lfp_ccpp column is named after this header. Column: col_bmcrf_cuit__c"
+          },
+          "docLegal": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_doc_legal__c"
+          },
+          "idViaje": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_id_viaje__c"
+          },
+          "fechaViaje": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "Column: col_bmcrf_fecha_viaje__c"
+          },
+          "countryBusiness": {
+            "type": "string",
+            "nullable": true,
+            "description": "Provisional: no tbl_lfp_ccpp column is named after this header. Column: col_bmcrf_country_station__c"
+          },
+          "addressBook": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_address_book__c"
+          },
+          "transportista": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_transportista__c"
+          },
+          "origen": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_origen__c"
+          },
+          "producto": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_producto__c"
+          },
+          "destino": {
+            "type": "string",
+            "nullable": true,
+            "description": "Provisional: no tbl_lfp_ccpp column is named after this header. Column: col_bmcrf_destination__c"
+          },
+          "status": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_status__c"
+          },
+          "codProducto": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_cod_producto__c"
+          },
+          "km": {
+            "type": "number",
+            "nullable": true,
+            "description": "Column: col_bmcrf_km_soe__c"
+          },
+          "toneladas": {
+            "type": "number",
+            "nullable": true,
+            "description": "Column: col_bmcrf_tn_soe__c"
+          },
+          "tarifa": {
+            "type": "number",
+            "nullable": true,
+            "description": "Column: col_bmcrf_unitprice_soe__c"
+          },
+          "kmFc": {
+            "type": "number",
+            "nullable": true,
+            "description": "Column: col_bmcrf_km_fc__c"
+          },
+          "toneladasFc": {
+            "type": "number",
+            "nullable": true,
+            "description": "Column: col_bmcrf_tn_fc__c"
+          },
+          "tarifaFc": {
+            "type": "number",
+            "nullable": true,
+            "description": "Column: col_bmcrf_unitprice_fc__c"
+          },
+          "kmDifference": {
+            "type": "number",
+            "nullable": true,
+            "description": "Column: col_bmcrf_km_difference__c"
+          },
+          "toneladasDifference": {
+            "type": "number",
+            "nullable": true,
+            "description": "Column: col_bmcrf_tn_difference__c"
+          },
+          "tarifaDifference": {
+            "type": "number",
+            "nullable": true,
+            "description": "Provisional: no tbl_lfp_ccpp column is named after this header. Column: col_bmcrf_price_difference__c"
+          },
+          "cbsObservation": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_cbs_observation__c"
+          },
+          "cbsObsQuestion": {
+            "type": "string",
+            "nullable": true,
+            "description": "Provisional: no tbl_lfp_ccpp column is named after this header. Column: col_bmcrf_ccpp_cbs_observation__c"
+          },
+          "subtotal": {
+            "type": "number",
+            "nullable": true,
+            "description": "Column: col_bmcrf_subtotal_line__c"
+          },
+          "adminObservation": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_admin_observation__c"
+          },
+          "commercialObservation": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_commercial_observation__c"
+          },
+          "cbsQuestionAnswers": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_cbs_question_answers__c"
+          },
+          "observation": {
+            "type": "string",
+            "nullable": true,
+            "description": "Column: col_bmcrf_observation__c"
+          }
+        }
+      },
+      "LfpGetInvoicesRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 10
+          },
+          "globalSearch": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Case-insensitive \"contains\" match across the landing columns: invoiceId, status, firstInvoiceNumber, secondInvoiceNumber, countryBusiness, vendorName, taxId"
+          },
+          "sort": {
+            "type": "array",
+            "maxItems": 5,
+            "description": "Applied in order. Default: emailReceptionDate desc.",
+            "items": {
+              "type": "object",
+              "required": [
+                "col",
+                "dir"
+              ],
+              "properties": {
+                "col": {
+                  "type": "string",
+                  "enum": [
+                    "invoiceId",
+                    "emailReceptionDate",
+                    "status",
+                    "firstInvoiceNumber",
+                    "secondInvoiceNumber",
+                    "countryBusiness",
+                    "vendorName",
+                    "taxId"
+                  ]
+                },
+                "dir": {
+                  "type": "string",
+                  "enum": [
+                    "asc",
+                    "desc"
+                  ]
+                }
+              }
+            }
+          },
+          "status": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Matches any of the values (a single string is accepted too). Options come from get-filter-options with filterKey \"status\". Column: col_bmcrf_status__c"
+          },
+          "stage": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Matches any of the values (a single string is accepted too). Options come from get-filter-options with filterKey \"stage\". Column: col_bmcrf_stage__c"
+          },
+          "countryBusiness": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Matches any of the values (a single string is accepted too). Options come from get-filter-options with filterKey \"countryBusiness\". Column: col_bmcrf_country_business__c"
+          },
+          "emailReceptionDateFrom": {
+            "type": "string",
+            "format": "date",
+            "description": "From date. Column: col_bmcrf_email_reception_date__c. Both bounds inclusive, by UTC calendar day."
+          },
+          "emailReceptionDateTo": {
+            "type": "string",
+            "format": "date",
+            "description": "To date. Column: col_bmcrf_email_reception_date__c. Both bounds inclusive, by UTC calendar day."
+          },
+          "invoiceDateFrom": {
+            "type": "string",
+            "format": "date",
+            "description": "From date. Column: col_bmcrf_invoice_date__c. Both bounds inclusive, by UTC calendar day."
+          },
+          "invoiceDateTo": {
+            "type": "string",
+            "format": "date",
+            "description": "To date. Column: col_bmcrf_invoice_date__c. Both bounds inclusive, by UTC calendar day."
+          }
+        }
+      },
+      "LfpFilterOptionsRequest": {
+        "type": "object",
+        "required": [
+          "filterKey"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "filterKey": {
+            "type": "string",
+            "enum": [
+              "status",
+              "stage",
+              "countryBusiness"
+            ],
+            "description": "The dropdown to fill. Its own current value is ignored."
+          },
+          "globalSearch": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Case-insensitive \"contains\" match across the landing columns: invoiceId, status, firstInvoiceNumber, secondInvoiceNumber, countryBusiness, vendorName, taxId"
+          },
+          "status": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Matches any of the values (a single string is accepted too). Options come from get-filter-options with filterKey \"status\". Column: col_bmcrf_status__c"
+          },
+          "stage": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Matches any of the values (a single string is accepted too). Options come from get-filter-options with filterKey \"stage\". Column: col_bmcrf_stage__c"
+          },
+          "countryBusiness": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Matches any of the values (a single string is accepted too). Options come from get-filter-options with filterKey \"countryBusiness\". Column: col_bmcrf_country_business__c"
+          },
+          "emailReceptionDateFrom": {
+            "type": "string",
+            "format": "date",
+            "description": "From date. Column: col_bmcrf_email_reception_date__c. Both bounds inclusive, by UTC calendar day."
+          },
+          "emailReceptionDateTo": {
+            "type": "string",
+            "format": "date",
+            "description": "To date. Column: col_bmcrf_email_reception_date__c. Both bounds inclusive, by UTC calendar day."
+          },
+          "invoiceDateFrom": {
+            "type": "string",
+            "format": "date",
+            "description": "From date. Column: col_bmcrf_invoice_date__c. Both bounds inclusive, by UTC calendar day."
+          },
+          "invoiceDateTo": {
+            "type": "string",
+            "format": "date",
+            "description": "To date. Column: col_bmcrf_invoice_date__c. Both bounds inclusive, by UTC calendar day."
+          }
+        }
+      }
+    },
+    "responses": {
+      "Unauthorized": {
+        "description": "Missing or invalid token",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "Signed-in user isn't allowed to use this endpoint",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            }
+          }
+        }
+      },
+      "InvoiceNotFound": {
+        "description": "No such invoice, or it is soft-deleted",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            }
+          }
+        }
+      },
+      "ValidationError": {
+        "description": "Validation error; `errors` lists each field",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            }
+          }
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "BearerAuth": []
     }
   ],
   "tags": [
     {
-      "name": "System"
+      "name": "Rosario GO",
+      "description": "Rosario GO Freight Processing (gold.tbl_ros_*)"
+    },
+    {
+      "name": "Freight Processing",
+      "description": "Freight Processing, super-user view (gold.tbl_frp_*)"
+    },
+    {
+      "name": "LATAM",
+      "description": "LATAM Freight Processing (gold.tbl_lfp_*)"
+    },
+    {
+      "name": "Attachments",
+      "description": "Attachment links and download history"
+    },
+    {
+      "name": "Admin",
+      "description": "User management (gold.tbl_app_user)"
     },
     {
       "name": "Auth",
-      "description": "Login screen"
-    },
-    {
-      "name": "Invoices",
-      "description": "Invoices grid and Invoice Detail (read only)"
+      "description": "Signed-in user"
     },
     {
       "name": "Files",
-      "description": "Signed attachment downloads (no bearer token)"
+      "description": "Attachment files on local disk (development storage)"
     },
     {
-      "name": "App Config",
-      "description": "Team Assignment (admin only)"
-    },
-    {
-      "name": "Users",
-      "description": "Admin > Users: user access management (admin only)"
-    },
-    {
-      "name": "Lookups",
-      "description": "Invoice statuses"
-    }
-  ],
-  "security": [
-    {
-      "bearerAuth": []
+      "name": "Health",
+      "description": "Service health check"
     }
   ],
   "paths": {
-    "/health": {
-      "get": {
-        "tags": [
-          "System"
-        ],
-        "summary": "Service and database health",
-        "security": [],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Health"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Database unreachable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Health"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/docs/openapi.json": {
-      "get": {
-        "tags": [
-          "System"
-        ],
-        "summary": "This OpenAPI document",
-        "security": [],
-        "parameters": [
-          {
-            "name": "download",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "1"
-              ]
-            },
-            "description": "Send as a file attachment"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/auth/login": {
+    "/rso/get-invoices": {
       "post": {
+        "summary": "Rosario GO — landing list (search, filters, sort, pagination)",
         "tags": [
-          "Auth"
+          "Rosario GO"
         ],
-        "summary": "Sign in with email or short username",
-        "security": [],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/LoginRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LoginResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/Error400"
-          },
-          "401": {
-            "$ref": "#/components/responses/Error401"
-          },
-          "403": {
-            "$ref": "#/components/responses/Error403"
-          },
-          "501": {
-            "description": "Azure AD sign-in not configured (isAD = true)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/apps/{appId}/invoices": {
-      "parameters": [
-        {
-          "$ref": "#/components/parameters/AppId"
-        }
-      ],
-      "get": {
-        "tags": [
-          "Invoices"
-        ],
-        "summary": "Invoices of one app (newest reception date first)",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/Search"
-          },
-          {
-            "name": "status",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "default": "ALL",
-              "enum": [
-                "ALL",
-                "Pending",
-                "Approved",
-                "Processed",
-                "Rejected"
-              ]
-            }
-          },
-          {
-            "$ref": "#/components/parameters/Page"
-          },
-          {
-            "$ref": "#/components/parameters/Limit"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/PageMeta"
-                    },
-                    {
-                      "type": "object",
-                      "required": [
-                        "data"
-                      ],
-                      "properties": {
-                        "data": {
-                          "type": "array",
-                          "items": {
-                            "$ref": "#/components/schemas/InvoiceListItem"
-                          }
-                        }
-                      }
-                    }
-                  ]
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/Error400"
-          },
-          "401": {
-            "$ref": "#/components/responses/Error401"
-          },
-          "403": {
-            "$ref": "#/components/responses/Error403"
-          },
-          "404": {
-            "$ref": "#/components/responses/Error404"
-          }
-        }
-      }
-    },
-    "/invoices/{invoiceId}": {
-      "parameters": [
-        {
-          "$ref": "#/components/parameters/InvoiceId"
-        }
-      ],
-      "get": {
-        "tags": [
-          "Invoices"
-        ],
-        "summary": "Invoice Detail (header, attachments, line items, CCPPs)",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InvoiceDetail"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Error401"
-          },
-          "403": {
-            "$ref": "#/components/responses/Error403"
-          },
-          "404": {
-            "$ref": "#/components/responses/Error404"
-          }
-        }
-      }
-    },
-    "/files/attachments/{id}": {
-      "get": {
-        "tags": [
-          "Files"
-        ],
-        "summary": "Download / preview an attachment via a signed URL",
-        "security": [],
-        "description": "Use the `url` values returned by the invoice endpoints; links expire (FILE_URL_TTL_SECONDS).",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer"
-            }
-          },
-          {
-            "name": "expires",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "integer"
-            },
-            "description": "Unix time (seconds)"
-          },
-          {
-            "name": "sig",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "download",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            },
-            "description": "Any value forces a download"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The file",
-            "content": {
-              "application/pdf": {
-                "schema": {
-                  "type": "string",
-                  "format": "binary"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/Error400"
-          },
-          "403": {
-            "$ref": "#/components/responses/Error403"
-          },
-          "404": {
-            "$ref": "#/components/responses/Error404"
-          }
-        }
-      }
-    },
-    "/apps/{appId}/config": {
-      "parameters": [
-        {
-          "$ref": "#/components/parameters/AppId"
-        }
-      ],
-      "get": {
-        "tags": [
-          "App Config"
-        ],
-        "summary": "Teams and paged team members of one app",
-        "parameters": [
-          {
-            "name": "team",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "default": "ALL"
-            },
-            "example": "Reception Team"
-          },
-          {
-            "$ref": "#/components/parameters/Search"
-          },
-          {
-            "$ref": "#/components/parameters/Page"
-          },
-          {
-            "$ref": "#/components/parameters/Limit"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AppConfigResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/Error400"
-          },
-          "401": {
-            "$ref": "#/components/responses/Error401"
-          },
-          "403": {
-            "$ref": "#/components/responses/Error403"
-          },
-          "404": {
-            "$ref": "#/components/responses/Error404"
-          }
-        }
-      }
-    },
-    "/apps/{appId}/config/members": {
-      "parameters": [
-        {
-          "$ref": "#/components/parameters/AppId"
-        }
-      ],
-      "post": {
-        "tags": [
-          "App Config"
-        ],
-        "summary": "Add a team member",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AddMemberRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "message": {
-                      "type": "string"
-                    },
-                    "data": {
-                      "$ref": "#/components/schemas/TeamMember"
-                    }
+                "$ref": "#/components/schemas/RsoGetInvoicesRequest"
+              },
+              "example": {
+                "page": 1,
+                "pageSize": 10,
+                "globalSearch": "jubecar",
+                "status": [
+                  "Settled"
+                ],
+                "invoiceDateFrom": "2026-07-01",
+                "invoiceDateTo": "2026-07-31",
+                "sort": [
+                  {
+                    "col": "emailReceptionDate",
+                    "dir": "desc"
                   }
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/Error400"
-          },
-          "401": {
-            "$ref": "#/components/responses/Error401"
-          },
-          "403": {
-            "$ref": "#/components/responses/Error403"
-          },
-          "404": {
-            "$ref": "#/components/responses/Error404"
-          },
-          "409": {
-            "$ref": "#/components/responses/Error409"
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "App Config"
-        ],
-        "summary": "Remove team members (ids of other apps are ignored)",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RemoveMembersRequest"
+                ]
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "One page of invoices",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "message": {
-                      "type": "string"
+                    "success": {
+                      "type": "boolean",
+                      "example": true
                     },
-                    "count": {
-                      "type": "integer"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/Error400"
-          },
-          "401": {
-            "$ref": "#/components/responses/Error401"
-          },
-          "403": {
-            "$ref": "#/components/responses/Error403"
-          },
-          "404": {
-            "$ref": "#/components/responses/Error404"
-          }
-        }
-      }
-    },
-    "/users": {
-      "get": {
-        "tags": [
-          "Users"
-        ],
-        "summary": "Users (newest first)",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/Search"
-          },
-          {
-            "name": "appFilter",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "default": "ALL"
-            },
-            "example": "GP"
-          },
-          {
-            "name": "roleFilter",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "default": "ALL",
-              "enum": [
-                "ALL",
-                "Admin",
-                "User"
-              ]
-            }
-          },
-          {
-            "$ref": "#/components/parameters/Page"
-          },
-          {
-            "$ref": "#/components/parameters/Limit"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/PageMeta"
-                    },
-                    {
-                      "type": "object",
-                      "required": [
-                        "data"
-                      ],
-                      "properties": {
-                        "data": {
-                          "type": "array",
-                          "items": {
-                            "$ref": "#/components/schemas/User"
-                          }
-                        }
-                      }
-                    }
-                  ]
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/Error400"
-          },
-          "401": {
-            "$ref": "#/components/responses/Error401"
-          },
-          "403": {
-            "$ref": "#/components/responses/Error403"
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "Users"
-        ],
-        "summary": "Create a user (\"Add New User\")",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateUserRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UserEnvelope"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/Error400"
-          },
-          "401": {
-            "$ref": "#/components/responses/Error401"
-          },
-          "403": {
-            "$ref": "#/components/responses/Error403"
-          },
-          "409": {
-            "$ref": "#/components/responses/Error409"
-          }
-        }
-      }
-    },
-    "/users/{id}": {
-      "parameters": [
-        {
-          "$ref": "#/components/parameters/UserId"
-        }
-      ],
-      "put": {
-        "tags": [
-          "Users"
-        ],
-        "summary": "Update name / email / role / status / assigned apps",
-        "description": "`assignedApps`, when sent, replaces the current assignments. You cannot suspend or demote yourself.",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateUserRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UserEnvelope"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/Error400"
-          },
-          "401": {
-            "$ref": "#/components/responses/Error401"
-          },
-          "403": {
-            "$ref": "#/components/responses/Error403"
-          },
-          "404": {
-            "$ref": "#/components/responses/Error404"
-          },
-          "409": {
-            "$ref": "#/components/responses/Error409"
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "Users"
-        ],
-        "summary": "Delete a user",
-        "description": "Invoices they created and their team memberships are kept (unlinked). You cannot delete yourself.",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
                     "message": {
-                      "type": "string"
+                      "type": "string",
+                      "example": "Invoices fetched successfully."
                     },
                     "data": {
                       "type": "object",
                       "properties": {
-                        "id": {
-                          "type": "integer"
+                        "invoices": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/RsoInvoiceListRow"
+                          }
+                        },
+                        "pagination": {
+                          "$ref": "#/components/schemas/Pagination"
                         }
                       }
                     }
@@ -706,44 +2051,703 @@
               }
             }
           },
-          "400": {
-            "$ref": "#/components/responses/Error400"
-          },
           "401": {
-            "$ref": "#/components/responses/Error401"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/Error403"
+            "$ref": "#/components/responses/Forbidden"
           },
-          "404": {
-            "$ref": "#/components/responses/Error404"
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
           }
         }
       }
     },
-    "/users/{id}/status": {
-      "parameters": [
-        {
-          "$ref": "#/components/parameters/UserId"
-        }
-      ],
-      "patch": {
+    "/rso/get-filter-options": {
+      "post": {
+        "summary": "Rosario GO — values for one filter dropdown",
+        "description": "Distinct values of `filterKey` among invoices matching the search and the *other* filters in the body, sorted, at most 1000 (`truncated` is true if there were more).\n",
         "tags": [
-          "Users"
+          "Rosario GO"
         ],
-        "summary": "Activate / suspend; omitting status flips the current one",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RsoFilterOptionsRequest"
+              },
+              "example": {
+                "filterKey": "status",
+                "stage": [
+                  "Approved"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Dropdown values",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Filter options fetched successfully."
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/FilterOptions"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/rso/get-invoice-details": {
+      "post": {
+        "summary": "Rosario GO — invoice Details tab",
+        "tags": [
+          "Rosario GO"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceIdRequest"
+              },
+              "example": {
+                "id": "a0ROS0000000000001"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Invoice details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Invoice details fetched successfully."
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/RsoInvoiceDetails"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/InvoiceNotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/rso/get-ccpp": {
+      "post": {
+        "summary": "Rosario GO — invoice CCPP tab (paginated)",
+        "tags": [
+          "Rosario GO"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CcppPageRequest"
+              },
+              "example": {
+                "id": "a0ROS0000000000001",
+                "page": 2,
+                "pageSize": 8
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "One page of CCPP lines, ordered by CCPP name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "CCPP lines fetched successfully."
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "ccpp": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/RsoCcppRow"
+                          }
+                        },
+                        "pagination": {
+                          "$ref": "#/components/schemas/Pagination"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/InvoiceNotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/rso/get-email": {
+      "post": {
+        "summary": "Rosario GO — the email the invoice arrived with",
+        "tags": [
+          "Rosario GO"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceIdRequest"
+              },
+              "example": {
+                "id": "a0ROS0000000000001"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sender, subject, body and reception date (no To/Cc columns in this app)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Invoice email fetched successfully."
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/InvoiceEmail"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/InvoiceNotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/rso/get-attachments": {
+      "post": {
+        "summary": "Rosario GO — files attached to an invoice",
+        "description": "Newest first. Open or download one with /attachments/get-link.",
+        "tags": [
+          "Rosario GO"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceIdRequest"
+              },
+              "example": {
+                "id": "a0ROS0000000000001"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The invoice's attachments (empty list if none)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Attachments fetched successfully."
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "attachments": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/AttachmentRow"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/InvoiceNotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/rbac/get-users": {
+      "post": {
+        "summary": "Admin — list users (search, role filter, sort, pagination)",
+        "description": "There is no app filter: every `user` sees all three apps, and tbl_app_user has no per-app assignment.\n",
+        "tags": [
+          "Admin"
+        ],
         "requestBody": {
           "required": false,
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "properties": {
-                  "status": {
+                  "page": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "default": 1
+                  },
+                  "pageSize": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100,
+                    "default": 8
+                  },
+                  "globalSearch": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "Searches name, email, phone and role. Every word must match the start of a word, ignoring case: \"gui pal\" finds Guido Paladino, \"cargill\" finds every @cargill address."
+                  },
+                  "role": {
                     "type": "string",
                     "enum": [
-                      "Active",
-                      "Suspended"
+                      "sysadmin",
+                      "user"
+                    ]
+                  },
+                  "sort": {
+                    "type": "array",
+                    "maxItems": 5,
+                    "description": "Applied in order. Default createdAt desc.",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "col",
+                        "dir"
+                      ],
+                      "properties": {
+                        "col": {
+                          "type": "string",
+                          "enum": [
+                            "userName",
+                            "email",
+                            "role",
+                            "workLocation",
+                            "createdAt",
+                            "lastLoginAt"
+                          ]
+                        },
+                        "dir": {
+                          "type": "string",
+                          "enum": [
+                            "asc",
+                            "desc"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "example": {
+                "page": 1,
+                "pageSize": 8,
+                "globalSearch": "guido",
+                "role": "user",
+                "sort": [
+                  {
+                    "col": "userName",
+                    "dir": "asc"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "One page of users",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Users fetched successfully."
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "users": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/AppUser"
+                          }
+                        },
+                        "pagination": {
+                          "$ref": "#/components/schemas/Pagination"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/rbac/add-user": {
+      "post": {
+        "summary": "Admin — add a user",
+        "description": "Admins can add other admins. Email and user name must be unique (case-insensitive).",
+        "tags": [
+          "Admin"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "roleCode",
+                  "userName",
+                  "email"
+                ],
+                "properties": {
+                  "roleCode": {
+                    "type": "string",
+                    "enum": [
+                      "sysadmin",
+                      "user"
+                    ],
+                    "description": "\"Admin\" in the UI is `sysadmin`. Case-insensitive; stored lowercase."
+                  },
+                  "userName": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "example": "John Smith"
+                  },
+                  "email": {
+                    "type": "string",
+                    "format": "email",
+                    "maxLength": 320,
+                    "example": "john.smith@cargill.com"
+                  },
+                  "phoneNo": {
+                    "type": "string",
+                    "description": "Optional. 7–15 digits, optionally starting with +; spaces and hyphens are removed.",
+                    "example": "+91 7876564534"
+                  },
+                  "workLocation": {
+                    "type": "string",
+                    "maxLength": 50
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "User created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "User added successfully."
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "userId": {
+                          "type": "string",
+                          "example": "4"
+                        },
+                        "userGuid": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "description": "Email or user name already in use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/rbac/edit-user": {
+      "post": {
+        "summary": "Admin — update a user's name, phone or work location",
+        "description": "Role and email can't be changed. An empty phone or work location clears it.",
+        "tags": [
+          "Admin"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "userId"
+                ],
+                "minProperties": 2,
+                "properties": {
+                  "userId": {
+                    "type": "integer",
+                    "example": 2
+                  },
+                  "userName": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "example": "Guido Paladino"
+                  },
+                  "phoneNo": {
+                    "type": "string",
+                    "description": "7–15 digits, optionally starting with +; spaces and hyphens are removed. Empty clears it."
+                  },
+                  "workLocation": {
+                    "type": "string",
+                    "maxLength": 50
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "User updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "User updated successfully."
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "userId": {
+                          "type": "string",
+                          "example": "2"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "No such user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "User name already in use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/rbac/delete-users": {
+      "post": {
+        "summary": "Admin — permanently delete the selected users",
+        "description": "Hard delete, all or nothing: if any id doesn't exist, nothing is deleted (404). The list can't include the caller, so at least one admin always remains. Download history rows keep the deleted user's id and name.\n",
+        "tags": [
+          "Admin"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "userIds"
+                ],
+                "properties": {
+                  "userIds": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "integer"
+                    },
+                    "example": [
+                      2,
+                      3
                     ]
                   }
                 }
@@ -753,967 +2757,1218 @@
         },
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Users deleted",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/UserEnvelope"
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Users deleted successfully."
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "deletedUserIds": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "example": [
+                            "2",
+                            "3"
+                          ]
+                        }
+                      }
+                    }
+                  }
                 }
               }
             }
           },
-          "400": {
-            "$ref": "#/components/responses/Error400"
-          },
           "401": {
-            "$ref": "#/components/responses/Error401"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/Error403"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
-            "$ref": "#/components/responses/Error404"
+            "description": "At least one id doesn't exist; nothing was deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error, or the list includes the caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
     },
-    "/lookups": {
+    "/local-files": {
       "get": {
+        "summary": "Open an attachment stored on local disk (development only)",
+        "description": "Target of the links the API returns while STORAGE_DRIVER=local. The link is signed and expires (FILE_URL_TTL_SECONDS), like an S3 presigned URL, so it needs no bearer token and can be used directly as an iframe src or download href. Returns 404 when STORAGE_DRIVER=s3.\n",
         "tags": [
-          "Lookups"
+          "Files"
         ],
-        "summary": "Active invoice statuses",
+        "security": [],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Storage key (tbl_attachment.col_s3relativepath)",
+            "example": "frp/a0FRP0000000000001/freight-processing-invoice.pdf"
+          },
+          {
+            "in": "query",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "File name the browser should use"
+          },
+          {
+            "in": "query",
+            "name": "disposition",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "inline",
+                "attachment"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "expires",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Unix time (seconds) after which the link stops working"
+          },
+          {
+            "in": "query",
+            "name": "sig",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "HMAC-SHA256 of the other parameters"
+          }
+        ],
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "The file",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signature doesn't match, or the link has expired",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Lookups"
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "File not found, or STORAGE_DRIVER isn't local",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/lfp/get-invoices": {
+      "post": {
+        "summary": "LATAM — landing list (search, filters, sort, pagination)",
+        "tags": [
+          "LATAM"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LfpGetInvoicesRequest"
+              },
+              "example": {
+                "page": 1,
+                "pageSize": 10,
+                "globalSearch": "jubecar",
+                "status": [
+                  "Settled"
+                ],
+                "invoiceDateFrom": "2026-07-01",
+                "invoiceDateTo": "2026-07-31",
+                "sort": [
+                  {
+                    "col": "emailReceptionDate",
+                    "dir": "desc"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "One page of invoices",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Invoices fetched successfully."
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "invoices": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/LfpInvoiceListRow"
+                          }
+                        },
+                        "pagination": {
+                          "$ref": "#/components/schemas/Pagination"
+                        }
+                      }
+                    }
+                  }
                 }
               }
             }
           },
           "401": {
-            "$ref": "#/components/responses/Error401"
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
           }
         }
       }
-    }
-  },
-  "components": {
-    "securitySchemes": {
-      "bearerAuth": {
-        "type": "http",
-        "scheme": "bearer",
-        "bearerFormat": "JWT",
-        "description": "Token from POST /auth/login"
-      }
     },
-    "parameters": {
-      "AppId": {
-        "name": "appId",
-        "in": "path",
-        "required": true,
-        "description": "App route slug",
-        "schema": {
-          "type": "string",
-          "example": "GP",
-          "enum": [
-            "GP",
-            "gpp",
-            "gp-tool",
-            "freight-processing",
-            "sjo",
-            "sjo-invoice-processing",
-            "sjo-index-processing",
-            "rospbu",
-            "rospbu-invoice-report"
-          ]
-        }
-      },
-      "InvoiceId": {
-        "name": "invoiceId",
-        "in": "path",
-        "required": true,
-        "schema": {
-          "type": "string",
-          "example": "INV-GP-1015"
-        }
-      },
-      "UserId": {
-        "name": "id",
-        "in": "path",
-        "required": true,
-        "schema": {
-          "type": "integer",
-          "minimum": 1
-        }
-      },
-      "Search": {
-        "name": "search",
-        "in": "query",
-        "schema": {
-          "type": "string"
+    "/lfp/get-filter-options": {
+      "post": {
+        "summary": "LATAM — values for one filter dropdown",
+        "description": "Distinct values of `filterKey` among invoices matching the search and the *other* filters in the body, sorted, at most 1000 (`truncated` is true if there were more).\n",
+        "tags": [
+          "LATAM"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LfpFilterOptionsRequest"
+              },
+              "example": {
+                "filterKey": "status",
+                "stage": [
+                  "Approved"
+                ]
+              }
+            }
+          }
         },
-        "description": "Case-insensitive \"contains\" match"
-      },
-      "Page": {
-        "name": "page",
-        "in": "query",
-        "schema": {
-          "type": "integer",
-          "minimum": 1,
-          "default": 1
+        "responses": {
+          "200": {
+            "description": "Dropdown values",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Filter options fetched successfully."
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/FilterOptions"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/lfp/get-invoice-details": {
+      "post": {
+        "summary": "LATAM — invoice Details tab",
+        "tags": [
+          "LATAM"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceIdRequest"
+              },
+              "example": {
+                "id": "a0LFP0000000000001"
+              }
+            }
+          }
         },
-        "description": "Clamped to the last page"
-      },
-      "Limit": {
-        "name": "limit",
-        "in": "query",
-        "schema": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 100,
-          "default": 5
-        }
-      }
-    },
-    "responses": {
-      "Error400": {
-        "description": "Invalid request",
-        "content": {
-          "application/json": {
-            "schema": {
-              "$ref": "#/components/schemas/Error"
+        "responses": {
+          "200": {
+            "description": "Invoice details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Invoice details fetched successfully."
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/LfpInvoiceDetails"
+                    }
+                  }
+                }
+              }
             }
-          }
-        }
-      },
-      "Error401": {
-        "description": "Missing, invalid or expired token",
-        "content": {
-          "application/json": {
-            "schema": {
-              "$ref": "#/components/schemas/Error"
-            }
-          }
-        }
-      },
-      "Error403": {
-        "description": "Not allowed for this user / application",
-        "content": {
-          "application/json": {
-            "schema": {
-              "$ref": "#/components/schemas/Error"
-            }
-          }
-        }
-      },
-      "Error404": {
-        "description": "Not found",
-        "content": {
-          "application/json": {
-            "schema": {
-              "$ref": "#/components/schemas/Error"
-            }
-          }
-        }
-      },
-      "Error409": {
-        "description": "Conflict (duplicate, daily limit, ...)",
-        "content": {
-          "application/json": {
-            "schema": {
-              "$ref": "#/components/schemas/Error"
-            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/InvoiceNotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
           }
         }
       }
     },
-    "schemas": {
-      "Error": {
-        "type": "object",
-        "required": [
-          "message"
+    "/lfp/get-ccpp": {
+      "post": {
+        "summary": "LATAM — invoice CCPP tab (paginated)",
+        "tags": [
+          "LATAM"
         ],
-        "properties": {
-          "message": {
-            "type": "string",
-            "example": "Invoice id(s) already exist: INV-GP-1015"
-          },
-          "details": {
-            "type": "object"
-          }
-        }
-      },
-      "Health": {
-        "type": "object",
-        "properties": {
-          "status": {
-            "type": "string",
-            "enum": [
-              "ok",
-              "degraded"
-            ]
-          },
-          "database": {
-            "type": "string",
-            "enum": [
-              "up",
-              "down"
-            ]
-          }
-        }
-      },
-      "PageMeta": {
-        "type": "object",
-        "required": [
-          "totalItems",
-          "totalPages",
-          "page",
-          "limit"
-        ],
-        "properties": {
-          "totalItems": {
-            "type": "integer"
-          },
-          "totalPages": {
-            "type": "integer"
-          },
-          "page": {
-            "type": "integer"
-          },
-          "limit": {
-            "type": "integer"
-          }
-        }
-      },
-      "LoginRequest": {
-        "type": "object",
-        "required": [
-          "username",
-          "password"
-        ],
-        "properties": {
-          "username": {
-            "type": "string",
-            "example": "admin@cargill.com"
-          },
-          "password": {
-            "type": "string",
-            "format": "password",
-            "example": "password"
-          },
-          "isAD": {
-            "type": "boolean",
-            "default": false
-          }
-        }
-      },
-      "LoginResponse": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "integer"
-          },
-          "username": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "email": {
-            "type": "string"
-          },
-          "role": {
-            "type": "string",
-            "enum": [
-              "admin",
-              "user"
-            ]
-          },
-          "assignedApps": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "example": [
-              "GP",
-              "sjo"
-            ]
-          },
-          "token": {
-            "type": "string"
-          }
-        }
-      },
-      "PdfAttachment": {
-        "type": "object",
-        "nullable": true,
-        "properties": {
-          "fileName": {
-            "type": "string"
-          },
-          "url": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string",
-            "nullable": true
-          },
-          "mimetype": {
-            "type": "string"
-          }
-        }
-      },
-      "InvoiceListItem": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "example": "INV-GP-1015"
-          },
-          "appId": {
-            "type": "string",
-            "example": "GP"
-          },
-          "receptionDate": {
-            "type": "string",
-            "format": "date"
-          },
-          "emailReceptionDate": {
-            "type": "string",
-            "nullable": true,
-            "example": "2026-07-09 09:30 AM"
-          },
-          "invoice1a": {
-            "type": "string",
-            "nullable": true
-          },
-          "invoice2a": {
-            "type": "string",
-            "nullable": true
-          },
-          "countryStation": {
-            "type": "string",
-            "nullable": true,
-            "example": "ARG - Rosario Port"
-          },
-          "vendorName": {
-            "type": "string"
-          },
-          "cuit": {
-            "type": "string",
-            "example": "30-50001234-9"
-          },
-          "status": {
-            "type": "string",
-            "maxLength": 20,
-            "example": "Pending",
-            "description": "A status code from GET /lookups; matched case-insensitively"
-          },
-          "amount": {
-            "type": "string",
-            "pattern": "^\\d+\\.\\d{2}$",
-            "example": "15000.00"
-          },
-          "pdfFileName": {
-            "type": "string",
-            "nullable": true
-          },
-          "pdfUrl": {
-            "type": "string",
-            "nullable": true,
-            "description": "Signed, short-lived URL"
-          },
-          "pdfAttachment": {
-            "$ref": "#/components/schemas/PdfAttachment"
-          }
-        }
-      },
-      "Attachment": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "integer"
-          },
-          "fileName": {
-            "type": "string"
-          },
-          "url": {
-            "type": "string",
-            "description": "Signed, short-lived URL"
-          },
-          "title": {
-            "type": "string",
-            "nullable": true
-          },
-          "type": {
-            "type": "string",
-            "example": "application/pdf"
-          },
-          "size": {
-            "type": "string",
-            "nullable": true,
-            "example": "245 KB"
-          },
-          "category": {
-            "type": "string",
-            "example": "Invoice Document"
-          },
-          "isPrimary": {
-            "type": "boolean"
-          },
-          "uploadedAt": {
-            "type": "string",
-            "nullable": true
-          }
-        }
-      },
-      "LineItem": {
-        "type": "object",
-        "description": "Spanish keys match the Invoice Overview table",
-        "properties": {
-          "codigo": {
-            "type": "string",
-            "nullable": true
-          },
-          "descripcion": {
-            "type": "string",
-            "nullable": true
-          },
-          "cantidad": {
-            "type": "string"
-          },
-          "uMedida": {
-            "type": "string",
-            "nullable": true
-          },
-          "precioUnit": {
-            "type": "string",
-            "pattern": "^\\d+\\.\\d{2}$",
-            "example": "15000.00"
-          },
-          "bonif": {
-            "type": "string",
-            "pattern": "^\\d+\\.\\d{2}$",
-            "example": "15000.00"
-          },
-          "subtotal": {
-            "type": "string",
-            "pattern": "^\\d+\\.\\d{2}$",
-            "example": "15000.00"
-          },
-          "alicuotaIVA": {
-            "type": "string",
-            "example": "21%"
-          },
-          "subtotalConIVA": {
-            "type": "string",
-            "pattern": "^\\d+\\.\\d{2}$",
-            "example": "15000.00"
-          }
-        }
-      },
-      "Ccpp": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "integer"
-          },
-          "producto": {
-            "type": "string"
-          },
-          "emitDocLegal": {
-            "type": "string",
-            "nullable": true
-          },
-          "status": {
-            "type": "string"
-          },
-          "valor": {
-            "type": "string",
-            "nullable": true
-          },
-          "km": {
-            "type": "string",
-            "nullable": true
-          },
-          "toneladas": {
-            "type": "string",
-            "nullable": true
-          },
-          "tarifaUnitaria": {
-            "type": "string",
-            "nullable": true
-          },
-          "kmFc": {
-            "type": "string",
-            "nullable": true
-          },
-          "toneladasFc": {
-            "type": "string",
-            "nullable": true
-          }
-        }
-      },
-      "SourceEmail": {
-        "type": "object",
-        "description": "Email the invoice PDF was received through",
-        "properties": {
-          "id": {
-            "type": "integer"
-          },
-          "messageId": {
-            "type": "string",
-            "nullable": true
-          },
-          "fromName": {
-            "type": "string",
-            "nullable": true
-          },
-          "fromAddress": {
-            "type": "string",
-            "example": "facturacion@molinosagro.example"
-          },
-          "to": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "cc": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "subject": {
-            "type": "string"
-          },
-          "body": {
-            "type": "string",
-            "description": "Plain text"
-          },
-          "receivedAt": {
-            "type": "string",
-            "nullable": true,
-            "example": "09/07/2026 09:30"
-          },
-          "attachments": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Attachment"
-            }
-          }
-        }
-      },
-      "InvoiceDetail": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/InvoiceListItem"
-          },
-          {
-            "type": "object",
-            "properties": {
-              "formattedInvoiceId": {
-                "type": "string",
-                "example": "#IN-GP-1015"
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CcppPageRequest"
               },
-              "applicationCode": {
-                "type": "string"
-              },
-              "firstInvoiceNumber": {
-                "type": "string",
-                "nullable": true
-              },
-              "secondInvoiceNumber": {
-                "type": "string",
-                "nullable": true
-              },
-              "vendorLegalName": {
-                "type": "string"
-              },
-              "invoiceDate": {
-                "type": "string",
-                "format": "date",
-                "nullable": true
-              },
-              "expiryDays": {
-                "type": "string",
-                "nullable": true,
-                "example": "15 Days"
-              },
-              "invoiceExpiryDate": {
-                "type": "string",
-                "nullable": true,
-                "example": "17/07/2026 18:07"
-              },
-              "supportTeam": {
-                "type": "boolean"
-              },
-              "preSettlementNumber": {
-                "type": "string",
-                "nullable": true
-              },
-              "creditNote": {
-                "type": "boolean"
-              },
-              "invoiceSubtotal": {
-                "type": "string",
-                "pattern": "^\\d+\\.\\d{2}$",
-                "example": "15000.00"
-              },
-              "invoiceSubtotalWithTax": {
-                "type": "string",
-                "pattern": "^\\d+\\.\\d{2}$",
-                "example": "15000.00",
-                "nullable": true
-              },
-              "invoiceNumber": {
-                "type": "string",
-                "example": "IN-GP-1015"
-              },
-              "emailReceptionDateTime": {
-                "type": "string",
-                "nullable": true,
-                "example": "21/09/2026 12:09"
-              },
-              "process": {
-                "$ref": "#/components/schemas/NamedRef"
-              },
-              "origin": {
-                "$ref": "#/components/schemas/NamedRef"
-              },
-              "destination": {
-                "$ref": "#/components/schemas/NamedRef"
-              },
-              "stage": {
-                "$ref": "#/components/schemas/NamedRef",
-                "description": "Current team (queue)"
-              },
-              "assignedUser": {
-                "$ref": "#/components/schemas/NamedRef"
-              },
-              "claimNumber": {
-                "type": "string",
-                "pattern": "^\\d+\\.\\d{2}$",
-                "example": "15000.00"
-              },
-              "additionalInfo": {
-                "type": "string",
-                "nullable": true
-              },
-              "filenetId": {
-                "type": "string",
-                "nullable": true
-              },
-              "attachments": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/Attachment"
-                }
-              },
-              "lineItems": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/LineItem"
-                }
-              },
-              "ccpps": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/Ccpp"
-                }
-              },
-              "sourceEmail": {
-                "$ref": "#/components/schemas/SourceEmail",
-                "nullable": true
+              "example": {
+                "id": "a0LFP0000000000001",
+                "page": 2,
+                "pageSize": 8
               }
             }
           }
-        ]
-      },
-      "TeamMember": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "integer"
-          },
-          "name": {
-            "type": "string"
-          },
-          "email": {
-            "type": "string"
-          },
-          "alias": {
-            "type": "string"
-          },
-          "team": {
-            "type": "string",
-            "example": "Reception Team"
-          }
-        }
-      },
-      "AppConfigResponse": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/PageMeta"
-          },
-          {
-            "type": "object",
-            "properties": {
-              "appId": {
-                "type": "string"
-              },
-              "teams": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "users": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/TeamMember"
+        },
+        "responses": {
+          "200": {
+            "description": "One page of CCPP lines, ordered by CCPP name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "CCPP lines fetched successfully."
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "ccpp": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/LfpCcppRow"
+                          }
+                        },
+                        "pagination": {
+                          "$ref": "#/components/schemas/Pagination"
+                        }
+                      }
+                    }
+                  }
                 }
               }
             }
-          }
-        ]
-      },
-      "AddMemberRequest": {
-        "type": "object",
-        "required": [
-          "name",
-          "email"
-        ],
-        "properties": {
-          "name": {
-            "type": "string"
           },
-          "email": {
-            "type": "string",
-            "format": "email"
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           },
-          "alias": {
-            "type": "string",
-            "description": "Defaults to the name lower-cased without spaces"
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
-          "team": {
-            "type": "string",
-            "default": "Reception Team"
+          "404": {
+            "$ref": "#/components/responses/InvoiceNotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
           }
         }
-      },
-      "RemoveMembersRequest": {
-        "type": "object",
-        "required": [
-          "ids"
+      }
+    },
+    "/lfp/get-email": {
+      "post": {
+        "summary": "LATAM — the email the invoice arrived with",
+        "tags": [
+          "LATAM"
         ],
-        "properties": {
-          "ids": {
-            "type": "array",
-            "minItems": 1,
-            "maxItems": 500,
-            "items": {
-              "type": "integer"
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceIdRequest"
+              },
+              "example": {
+                "id": "a0LFP0000000000001"
+              }
             }
           }
-        }
-      },
-      "User": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "integer"
+        },
+        "responses": {
+          "200": {
+            "description": "Sender, subject, body and reception date (To and Cc split into arrays)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Invoice email fetched successfully."
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/InvoiceEmail"
+                    }
+                  }
+                }
+              }
+            }
           },
-          "username": {
-            "type": "string"
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           },
-          "name": {
-            "type": "string"
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
-          "email": {
-            "type": "string"
+          "404": {
+            "$ref": "#/components/responses/InvoiceNotFound"
           },
-          "role": {
-            "type": "string",
-            "enum": [
-              "Admin",
-              "User"
-            ]
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "Active",
-              "Suspended"
-            ]
-          },
-          "authProvider": {
-            "type": "string",
-            "enum": [
-              "LOCAL",
-              "AD"
-            ]
-          },
-          "assignedApps": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "example": [
-              "GP",
-              "sjo"
-            ]
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
           }
         }
-      },
-      "UserEnvelope": {
-        "type": "object",
-        "properties": {
-          "message": {
-            "type": "string"
-          },
-          "data": {
-            "$ref": "#/components/schemas/User"
-          }
-        }
-      },
-      "CreateUserRequest": {
-        "type": "object",
-        "required": [
-          "name",
-          "email"
+      }
+    },
+    "/lfp/get-attachments": {
+      "post": {
+        "summary": "LATAM — files attached to an invoice",
+        "description": "Newest first. Open or download one with /attachments/get-link.",
+        "tags": [
+          "LATAM"
         ],
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "email": {
-            "type": "string",
-            "format": "email"
-          },
-          "username": {
-            "type": "string",
-            "description": "Defaults to the email"
-          },
-          "role": {
-            "type": "string",
-            "enum": [
-              "Admin",
-              "User"
-            ],
-            "default": "User",
-            "description": "Case-insensitive"
-          },
-          "authProvider": {
-            "type": "string",
-            "enum": [
-              "LOCAL",
-              "AD"
-            ],
-            "default": "AD"
-          },
-          "password": {
-            "type": "string",
-            "format": "password",
-            "minLength": 8,
-            "description": "Required for LOCAL users"
-          },
-          "assignedApps": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "default": [],
-            "example": [
-              "GP",
-              "sjo"
-            ]
-          }
-        }
-      },
-      "UpdateUserRequest": {
-        "type": "object",
-        "minProperties": 1,
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "email": {
-            "type": "string",
-            "format": "email"
-          },
-          "role": {
-            "type": "string",
-            "enum": [
-              "Admin",
-              "User"
-            ]
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "Active",
-              "Suspended"
-            ]
-          },
-          "assignedApps": {
-            "type": "array",
-            "items": {
-              "type": "string"
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceIdRequest"
+              },
+              "example": {
+                "id": "a0LFP0000000000001"
+              }
             }
           }
+        },
+        "responses": {
+          "200": {
+            "description": "The invoice's attachments (empty list if none)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Attachments fetched successfully."
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "attachments": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/AttachmentRow"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/InvoiceNotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
         }
-      },
-      "Lookups": {
-        "type": "object",
-        "properties": {
-          "statuses": {
-            "type": "array",
-            "description": "Active statuses in workflow order",
-            "items": {
-              "type": "object",
-              "properties": {
-                "code": {
-                  "type": "string"
-                },
-                "name": {
-                  "type": "string"
-                },
-                "color": {
-                  "$ref": "#/components/schemas/StatusColor"
+      }
+    },
+    "/health": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Health check",
+        "description": "Returns the current health status of the service and DB connection.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Service is healthy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "example": "ok"
+                        },
+                        "db": {
+                          "type": "string",
+                          "example": "connected"
+                        }
+                      }
+                    }
+                  }
                 }
               }
             }
           }
         }
-      },
-      "NamedRef": {
-        "type": "object",
-        "nullable": true,
-        "properties": {
-          "id": {
-            "type": "integer"
+      }
+    },
+    "/fp/get-invoices": {
+      "post": {
+        "summary": "Freight Processing — landing list (search, filters, sort, pagination)",
+        "tags": [
+          "Freight Processing"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FpGetInvoicesRequest"
+              },
+              "example": {
+                "page": 1,
+                "pageSize": 10,
+                "globalSearch": "jubecar",
+                "status": [
+                  "Settled"
+                ],
+                "invoiceDateFrom": "2026-07-01",
+                "invoiceDateTo": "2026-07-31",
+                "sort": [
+                  {
+                    "col": "receptionDate",
+                    "dir": "desc"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "One page of invoices",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Invoices fetched successfully."
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "invoices": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/FpInvoiceListRow"
+                          }
+                        },
+                        "pagination": {
+                          "$ref": "#/components/schemas/Pagination"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           },
-          "name": {
-            "type": "string"
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
           }
         }
-      },
-      "StatusColor": {
-        "type": "string",
-        "enum": [
-          "warning",
-          "info",
-          "success",
-          "danger",
-          "neutral"
+      }
+    },
+    "/fp/get-filter-options": {
+      "post": {
+        "summary": "Freight Processing — values for one filter dropdown",
+        "description": "Distinct values of `filterKey` among invoices matching the search and the *other* filters in the body, sorted, at most 1000 (`truncated` is true if there were more).\n",
+        "tags": [
+          "Freight Processing"
         ],
-        "description": "Status pill style"
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FpFilterOptionsRequest"
+              },
+              "example": {
+                "filterKey": "status",
+                "stage": [
+                  "Approved"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Dropdown values",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Filter options fetched successfully."
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/FilterOptions"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/fp/get-invoice-details": {
+      "post": {
+        "summary": "Freight Processing — invoice Details tab",
+        "tags": [
+          "Freight Processing"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceIdRequest"
+              },
+              "example": {
+                "id": "a0FRP0000000000001"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Invoice details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Invoice details fetched successfully."
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/FpInvoiceDetails"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/InvoiceNotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/fp/get-ccpp": {
+      "post": {
+        "summary": "Freight Processing — invoice CCPP tab (paginated)",
+        "tags": [
+          "Freight Processing"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CcppPageRequest"
+              },
+              "example": {
+                "id": "a0FRP0000000000001",
+                "page": 2,
+                "pageSize": 8
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "One page of CCPP lines, ordered by CCPP name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "CCPP lines fetched successfully."
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "ccpp": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/FpCcppRow"
+                          }
+                        },
+                        "pagination": {
+                          "$ref": "#/components/schemas/Pagination"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/InvoiceNotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/fp/get-email": {
+      "post": {
+        "summary": "Freight Processing — the email the invoice arrived with",
+        "tags": [
+          "Freight Processing"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceIdRequest"
+              },
+              "example": {
+                "id": "a0FRP0000000000001"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sender, subject, body and reception date (no To/Cc columns in this app)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Invoice email fetched successfully."
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/InvoiceEmail"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/InvoiceNotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/fp/get-attachments": {
+      "post": {
+        "summary": "Freight Processing — files attached to an invoice",
+        "description": "Newest first. Open or download one with /attachments/get-link.",
+        "tags": [
+          "Freight Processing"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceIdRequest"
+              },
+              "example": {
+                "id": "a0FRP0000000000001"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The invoice's attachments (empty list if none)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Attachments fetched successfully."
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "attachments": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/AttachmentRow"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/InvoiceNotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/auth/verify-access": {
+      "post": {
+        "summary": "Verify the SSO token and load the signed-in user's profile",
+        "description": "Call once after sign-in. Stamps the user's last-login time. `role` decides the menu: `user` sees the three apps, `sysadmin` sees only the Admin panel. No request body.\n",
+        "tags": [
+          "Auth"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Profile of the signed-in user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Access verified successfully"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/UserProfile"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The email isn't an FRP user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/attachments/get-link": {
+      "post": {
+        "summary": "Short-lived link to preview or download an invoice attachment",
+        "description": "Works for attachments of Rosario GO, Freight Processing and LATAM invoices (ids come from `/{app}/get-attachments`). The URL needs no bearer token and can be used directly as an iframe `src` (`inline`) or a download link (`attachment`); it expires at `expiresAt`. Requesting a download link records it in the download history; previews aren't recorded.\n",
+        "tags": [
+          "Attachments"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "attachmentId"
+                ],
+                "properties": {
+                  "attachmentId": {
+                    "type": "string",
+                    "example": "00PFRP000000000001"
+                  },
+                  "disposition": {
+                    "type": "string",
+                    "enum": [
+                      "inline",
+                      "attachment"
+                    ],
+                    "default": "inline"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The link",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "File link created successfully."
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/AttachmentLink"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "No such attachment on an FRP invoice, or it has no stored file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/attachments/get-download-history": {
+      "post": {
+        "summary": "Who downloaded an attachment, and when",
+        "description": "Newest first. `pagination.total` is the number of downloads (\"N downloads\").",
+        "tags": [
+          "Attachments"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "attachmentId"
+                ],
+                "properties": {
+                  "attachmentId": {
+                    "type": "string",
+                    "example": "00PFRP000000000001"
+                  },
+                  "page": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "default": 1
+                  },
+                  "pageSize": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100,
+                    "default": 10
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "One page of the history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Download history fetched successfully."
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/DownloadHistory"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "No such attachment on an FRP invoice",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
       }
     }
   }
