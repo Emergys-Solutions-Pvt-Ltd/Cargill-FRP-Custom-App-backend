@@ -3,13 +3,20 @@ import { MESSAGES } from "../../constants/message.constants.js";
 import type { MessageConfig } from "../../types/common.js";
 import { isErrorResult } from "../../types/common.js";
 import asyncWrapper from "../../utils/asyncWrapper.js";
-import { addUserService, editUserService, getUsersOverviewService } from "./rbac.service.js";
+import {
+  addUserService,
+  deleteUsersService,
+  editUserService,
+  getUsersService,
+} from "./rbac.service.js";
 import type {
   AddUserBody,
   AddUserError,
-  DepartmentFilterBody,
+  DeleteUsersBody,
+  DeleteUsersError,
   EditUserBody,
   EditUserError,
+  GetUsersBody,
 } from "./rbac.types.js";
 
 /** Typed handler for a JSON POST body (already validated by Joi). */
@@ -25,63 +32,62 @@ const ADD_USER_ERRORS: Record<AddUserError, MessageConfig> = {
 
 const EDIT_USER_ERRORS: Record<EditUserError, MessageConfig> = {
   USER_NOT_FOUND: MESSAGES.userNotFound,
-  INVALID_ROLE: MESSAGES.validationError,
-  NO_CHANGES: MESSAGES.validationError,
   USER_NAME_EXISTS: MESSAGES.userNameAlreadyExists,
+};
+
+const DELETE_USERS_ERRORS: Record<DeleteUsersError, MessageConfig> = {
+  CANNOT_DELETE_SELF: MESSAGES.cannotDeleteSelf,
+  USERS_NOT_FOUND: MESSAGES.usersNotFound,
 };
 
 // ─── Handlers ──────────────────────────────────────────────────────────────────
 
 /**
- * POST /rbac/add-user
- * Body: { roleCode: "sysadmin" | "user", userName, email, phoneNo } — all required.
- * Returns: { userGuid }
+ * POST /rbac/get-users
+ * Body: { page, pageSize, globalSearch?, role?, sort? }
  */
-export const addUser = handler<AddUserBody>(async (req, res) => {
-  const { roleCode, userName, email, phoneNo } = req.body;
-
-  // Set by authenticateJwt from the token's email claim.
-  const createdBy = req.user?.email || "test@gmail.com";
-
-  const result = await addUserService({ role: roleCode, userName, email, phoneNo, createdBy });
-
-  if (isErrorResult<AddUserError>(result)) return res.sendResponse(ADD_USER_ERRORS[result.error]);
-
-  return res.sendResponse(MESSAGES.userAdded, { userGuid: result.userGuid });
-});
+export const getUsers = handler<GetUsersBody>(async (req, res) =>
+  res.sendResponse(MESSAGES.usersFetched, await getUsersService(req.body)),
+);
 
 /**
- * POST /rbac/get-users
- * Body: { departmentId? }
+ * POST /rbac/add-user
+ * Body: { roleCode: "sysadmin" | "user", userName, email, phoneNo?, workLocation? }
+ * Returns: { userId, userGuid }
  */
-export const getUsers = handler<DepartmentFilterBody>(async (req, res) => {
-  const { departmentId } = req.body ?? {};
+export const addUser = handler<AddUserBody>(async (req, res) => {
+  const createdBy = req.user?.email;
+  if (!createdBy) return res.sendResponse(MESSAGES.unauthorized);
 
-  const result = await getUsersOverviewService({ departmentId });
-  return res.sendResponse(MESSAGES.usersFetched, result);
+  const result = await addUserService({ ...req.body, createdBy });
+  if (isErrorResult<AddUserError>(result)) return res.sendResponse(ADD_USER_ERRORS[result.error]);
+  return res.sendResponse(MESSAGES.userAdded, result);
 });
 
 /**
  * POST /rbac/edit-user
- * Body: { userId, userName?, roleCode?, phoneNo?, workLocation? }
+ * Body: { userId, userName?, phoneNo?, workLocation? } — role and email aren't editable.
  */
 export const editUser = handler<EditUserBody>(async (req, res) => {
-  const { userId, userName, roleCode, phoneNo, workLocation } = req.body;
-
-  // Audit email of the caller, set by authenticateJwt from the token's email claim.
   const updatedBy = req.user?.email;
   if (!updatedBy) return res.sendResponse(MESSAGES.unauthorized);
 
-  const result = await editUserService({
-    userId,
-    userName,
-    roleCode,
-    phoneNo,
-    workLocation,
-    updatedBy,
-  });
-
+  const result = await editUserService({ ...req.body, updatedBy });
   if (isErrorResult<EditUserError>(result)) return res.sendResponse(EDIT_USER_ERRORS[result.error]);
-
   return res.sendResponse(MESSAGES.userUpdated, { userId: result.userId });
+});
+
+/**
+ * POST /rbac/delete-users
+ * Body: { userIds: number[] } — hard delete, all or nothing, never the caller.
+ */
+export const deleteUsers = handler<DeleteUsersBody>(async (req, res) => {
+  const callerUserId = req.user?.userId;
+  if (!callerUserId) return res.sendResponse(MESSAGES.unauthorized);
+
+  const result = await deleteUsersService(req.body.userIds, callerUserId);
+  if (isErrorResult<DeleteUsersError>(result)) {
+    return res.sendResponse(DELETE_USERS_ERRORS[result.error]);
+  }
+  return res.sendResponse(MESSAGES.usersDeleted, result);
 });

@@ -1,7 +1,5 @@
-import { ccppPageSchema, invoiceIdSchema } from "../invoice-common/invoice-common.schema.js";
+import { createInvoiceSchemas } from "../invoice-common/invoice-common.schema.js";
+import { FP_APP } from "./fp.fields.js";
 
-/** POST /fp/get-invoice-details — { id } */
-export const fpInvoiceDetailsSchema = invoiceIdSchema;
-
-/** POST /fp/get-ccpp — { id, page = 1, pageSize = 8 (max 100) } */
-export const fpCcppSchema = ccppPageSchema(8);
+/** Request schemas for /fp/*, generated from the FP definition (filters, sortable columns, CCPP page size). */
+export const fpSchemas = createInvoiceSchemas(FP_APP);

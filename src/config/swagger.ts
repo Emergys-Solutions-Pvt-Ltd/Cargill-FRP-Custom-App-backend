@@ -1,57 +1,262 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import swaggerJsdoc from "swagger-jsdoc";
+import { DEV_USER_HEADER } from "../middlewares/auth.middleware.js";
+import { FP_APP } from "../modules/fp/fp.fields.js";
+import { invoiceAppSchemas } from "../modules/invoice-common/invoice-common.docs.js";
+import { LFP_APP } from "../modules/lfp/lfp.fields.js";
+import { RSO_APP } from "../modules/rso/rso.fields.js";
+import { getConfig } from "./env.config.js";
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 
-// Route files are `.ts` under `tsx` (dev) and `.js` under `dist/` (prod) — scan both.
-const routeGlob = (moduleName: string): string =>
-  path
-    .join(currentDir, "..", "modules", moduleName, `${moduleName}.routes.{ts,js}`)
-    .replace(/\\/g, "/");
+// Every module's route file: `.ts` under `tsx` (dev), `.js` under `dist/` (prod).
+const routeFiles = path
+  .join(currentDir, "..", "modules", "*", "*.routes.{ts,js}")
+  .replace(/\\/g, "/");
 
-const options: swaggerJsdoc.Options = {
-  definition: {
-    openapi: "3.0.0",
-    info: {
-      title: "Cargill Ticketing System API",
-      version: "1.0.0",
-      description:
-        "REST API documentation for the Cargill Ticketing System backend. All protected endpoints require a Bearer JWT token issued by AWS Cognito.",
-    },
-    servers: [
-      {
-        url: "/api/v1",
-        description: "API v1",
+const errorResponse = (description: string) => ({
+  description,
+  content: { "application/json": { schema: { $ref: "#/components/schemas/ApiError" } } },
+});
+
+/** Schemas used by more than one module. App-specific ones are generated from the app definitions. */
+const sharedSchemas = {
+  ApiError: {
+    type: "object",
+    properties: {
+      success: { type: "boolean", example: false },
+      message: { type: "string", example: "Invoice not found." },
+      errors: {
+        type: "object",
+        additionalProperties: { type: "string" },
+        description: "Validation errors by field (422 only)",
+        example: { id: "id is required" },
       },
-    ],
-    components: {
-      securitySchemes: {
-        BearerAuth: {
-          type: "http",
-          scheme: "bearer",
-          bearerFormat: "JWT",
-          description: "AWS Cognito JWT — paste the `id_token` here.",
+    },
+  },
+  Pagination: {
+    type: "object",
+    properties: {
+      total: { type: "integer", example: 40 },
+      page: { type: "integer", example: 1 },
+      pageSize: { type: "integer", example: 10 },
+      totalPages: { type: "integer", example: 4 },
+      hasNextPage: { type: "boolean", example: true },
+      hasPrevPage: { type: "boolean", example: false },
+    },
+  },
+  InvoiceIdRequest: {
+    type: "object",
+    required: ["id"],
+    properties: {
+      id: {
+        type: "string",
+        minLength: 15,
+        maxLength: 18,
+        description: "Invoice record id (col_id), as returned by get-invoices",
+      },
+    },
+  },
+  CcppPageRequest: {
+    type: "object",
+    required: ["id"],
+    properties: {
+      id: {
+        type: "string",
+        minLength: 15,
+        maxLength: 18,
+        description: "Invoice record id (col_id)",
+      },
+      page: { type: "integer", minimum: 1, default: 1 },
+      pageSize: { type: "integer", minimum: 1, maximum: 100, default: 8 },
+    },
+  },
+  FilterOptions: {
+    type: "object",
+    properties: {
+      filterKey: { type: "string", example: "status" },
+      options: { type: "array", items: { type: "string" }, example: ["Approved", "Settled"] },
+      truncated: {
+        type: "boolean",
+        description: "More than 1000 values matched; narrow the search or other filters",
+      },
+    },
+  },
+  InvoiceEmail: {
+    type: "object",
+    properties: {
+      id: { type: "string" },
+      invoiceId: { type: "string", nullable: true },
+      from: { type: "string", nullable: true, description: "col_bmcrf_clientemail__c" },
+      to: {
+        type: "array",
+        items: { type: "string" },
+        nullable: true,
+        description: "LATAM only (col_bmcrf_toemailaddress__c, split on ; and ,); null elsewhere",
+      },
+      cc: {
+        type: "array",
+        items: { type: "string" },
+        nullable: true,
+        description: "LATAM only (col_bmcrf_ccaddress__c); null elsewhere",
+      },
+      subject: { type: "string", nullable: true },
+      body: {
+        type: "string",
+        nullable: true,
+        description: "As stored; may contain HTML. Sanitize before rendering.",
+      },
+      receivedAt: { type: "string", format: "date-time", nullable: true },
+    },
+  },
+  AttachmentRow: {
+    type: "object",
+    properties: {
+      attachmentId: { type: "string", example: "00PFRP000000000001" },
+      fileName: { type: "string", nullable: true, example: "freight-processing-invoice.pdf" },
+      contentType: { type: "string", nullable: true, example: "application/pdf" },
+      sizeBytes: { type: "number", nullable: true },
+      description: { type: "string", nullable: true },
+      createdDate: { type: "string", format: "date-time", nullable: true },
+      lastModifiedDate: { type: "string", format: "date-time", nullable: true },
+      uploadedBy: { type: "string", nullable: true },
+      downloadCount: { type: "integer", description: "Recorded downloads" },
+    },
+  },
+  AttachmentLink: {
+    type: "object",
+    properties: {
+      attachmentId: { type: "string" },
+      disposition: { type: "string", enum: ["inline", "attachment"] },
+      url: { type: "string", description: "Open directly; no bearer token needed" },
+      fileName: { type: "string" },
+      contentType: { type: "string", example: "application/pdf" },
+      expiresAt: { type: "string", format: "date-time" },
+    },
+  },
+  DownloadHistory: {
+    type: "object",
+    properties: {
+      attachmentId: { type: "string" },
+      fileName: { type: "string", nullable: true },
+      history: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            userId: { type: "string", example: "2" },
+            userName: { type: "string", example: "Guido Paladino" },
+            role: {
+              type: "string",
+              enum: ["sysadmin", "user"],
+              nullable: true,
+              description: "Current role; null if the user was deleted since",
+            },
+            downloadedAt: { type: "string", format: "date-time" },
+          },
         },
       },
+      pagination: { $ref: "#/components/schemas/Pagination" },
     },
-    security: [{ BearerAuth: [] }],
-    tags: [
-      { name: "Health", description: "Service health check" },
-      { name: "Auth", description: "Authentication & user context" },
-      { name: "Tickets", description: "Ticket management" },
-      {
-        name: "RBAC",
-        description: "Role-based access control — users, groups, queues, departments",
-      },
-      { name: "Freight Processing", description: "FRP app: invoice details and CCPP lines" },
-      { name: "Files", description: "Attachment files on local disk (development storage driver)" },
-    ],
   },
-  // Scan all route files for @swagger JSDoc comments
-  apis: ["health", "auth", "ticket", "rbac", "fp", "local-files"].map(routeGlob),
+  UserProfile: {
+    type: "object",
+    properties: {
+      userId: { type: "string", example: "2" },
+      userGuid: { type: "string", format: "uuid" },
+      userName: { type: "string", nullable: true, example: "Guido Paladino" },
+      email: { type: "string", example: "guido_paladino@cargill.local" },
+      role: { type: "string", enum: ["sysadmin", "user"] },
+      lastLoginAt: { type: "string", format: "date-time", nullable: true },
+      appType: { type: "string", example: "FRP" },
+    },
+  },
+  AppUser: {
+    type: "object",
+    properties: {
+      userId: { type: "string", example: "2" },
+      userGuid: { type: "string", format: "uuid" },
+      userName: { type: "string", nullable: true },
+      email: { type: "string" },
+      phoneNo: { type: "string", nullable: true },
+      workLocation: { type: "string", nullable: true },
+      role: { type: "string", enum: ["sysadmin", "user"] },
+      lastLoginAt: { type: "string", format: "date-time", nullable: true },
+      createdBy: { type: "string", nullable: true },
+      createdAt: { type: "string", format: "date-time" },
+      updatedBy: { type: "string", nullable: true },
+      updatedAt: { type: "string", format: "date-time", nullable: true },
+    },
+  },
 };
 
-export const swaggerSpec = swaggerJsdoc(options);
+const buildSpec = (): object => {
+  const { authDevBypass } = getConfig();
+
+  const securitySchemes: Record<string, object> = {
+    BearerAuth: {
+      type: "http",
+      scheme: "bearer",
+      bearerFormat: "JWT",
+      description: "Azure AD access token for this API (audience api://<AZURE_AD_CLIENT_ID>).",
+    },
+  };
+  if (authDevBypass) {
+    securitySchemes.DevUserEmail = {
+      type: "apiKey",
+      in: "header",
+      name: DEV_USER_HEADER,
+      description:
+        "Local development only (AUTH_DEV_BYPASS=true): act as this tbl_app_user email, no token needed.",
+    };
+  }
+
+  return swaggerJsdoc({
+    definition: {
+      openapi: "3.0.0",
+      info: {
+        title: "Cargill FRP API",
+        version: "1.0.0",
+        description:
+          "Read-only archive API for Rosario GO, Freight Processing and LATAM Freight Processing, plus Admin user management. Protected endpoints need an Azure AD Bearer token. App endpoints are for the `user` role; Admin endpoints for `sysadmin`.",
+      },
+      // Routes are mounted at the root (see src/app.ts).
+      servers: [{ url: "/" }],
+      components: {
+        securitySchemes,
+        schemas: {
+          ...sharedSchemas,
+          ...invoiceAppSchemas(RSO_APP),
+          ...invoiceAppSchemas(FP_APP),
+          ...invoiceAppSchemas(LFP_APP),
+        },
+        responses: {
+          Unauthorized: errorResponse("Missing or invalid token"),
+          Forbidden: errorResponse("Signed-in user isn't allowed to use this endpoint"),
+          InvoiceNotFound: errorResponse("No such invoice, or it is soft-deleted"),
+          ValidationError: errorResponse("Validation error; `errors` lists each field"),
+        },
+      },
+      security: authDevBypass ? [{ BearerAuth: [] }, { DevUserEmail: [] }] : [{ BearerAuth: [] }],
+      tags: [
+        { name: "Rosario GO", description: "Rosario GO Freight Processing (gold.tbl_ros_*)" },
+        {
+          name: "Freight Processing",
+          description: "Freight Processing, super-user view (gold.tbl_frp_*)",
+        },
+        { name: "LATAM", description: "LATAM Freight Processing (gold.tbl_lfp_*)" },
+        { name: "Attachments", description: "Attachment links and download history" },
+        { name: "Admin", description: "User management (gold.tbl_app_user)" },
+        { name: "Auth", description: "Signed-in user" },
+        { name: "Files", description: "Attachment files on local disk (development storage)" },
+        { name: "Health", description: "Service health check" },
+      ],
+    },
+    apis: [routeFiles],
+  });
+};
+
+export const swaggerSpec = buildSpec();
 
 export default swaggerSpec;

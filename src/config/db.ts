@@ -23,6 +23,7 @@ export const getPool = (): pg.Pool => {
       max: config.db.poolMax,
       idleTimeoutMillis: 30_000,
       connectionTimeoutMillis: 10_000,
+      ...(config.db.statementTimeoutMs ? { statement_timeout: config.db.statementTimeoutMs } : {}),
     });
 
     pool.on("error", (err) => {

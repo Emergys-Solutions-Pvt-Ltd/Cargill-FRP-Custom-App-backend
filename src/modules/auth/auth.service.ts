@@ -1,26 +1,12 @@
 import { getConfig } from "../../config/env.config.js";
-import {
-  addLastLoginModel,
-  getUserByEmailModel,
-  getUserByEmailPasswordModel,
-} from "./auth.model.js";
-import type { UserProfile, UserProfileRow } from "./auth.types.js";
-
-const withAppType = (user: UserProfileRow | undefined): UserProfile | null =>
-  user ? { ...user, appType: getConfig().appType } : null;
+import { recordLoginModel } from "./auth.model.js";
+import type { UserProfile } from "./auth.types.js";
 
 /**
- * Retrieves active user details by email.
- * Returns null if user not found or is inactive.
+ * Called once after SSO sign-in: stamps the last-login time and returns the user's profile,
+ * or null if the email isn't in tbl_app_user.
  */
-export const getUserByEmailService = async (email: string): Promise<UserProfile | null> =>
-  withAppType(await getUserByEmailModel(email));
-
-export const getUserByEmailPasswordService = async (
-  email: string,
-  password: string,
-): Promise<UserProfile | null> => withAppType(await getUserByEmailPasswordModel(email, password));
-
-export const addLastLoginService = async (email: string): Promise<void> => {
-  await addLastLoginModel(email);
+export const verifyAccessService = async (email: string): Promise<UserProfile | null> => {
+  const user = await recordLoginModel(email);
+  return user ? { ...user, appType: getConfig().appType } : null;
 };

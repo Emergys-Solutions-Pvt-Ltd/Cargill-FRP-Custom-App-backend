@@ -1,34 +1,41 @@
 import { Router } from "express";
-import { verifyUserAccess } from "./auth.controller.js";
 import { authenticateJwt } from "../../middlewares/auth.middleware.js";
+import { verifyUserAccess } from "./auth.controller.js";
 
 const router: Router = Router();
 
 /**
- * POST /api/v1/auth/verify-access
- * Protected. No body needed — email read from JWT.
- * Frontend calls this once after SSO login to load user context.
- *
  * @swagger
  * /auth/verify-access:
  *   post:
- *     summary: Verify SSO token and load user context
+ *     summary: Verify the SSO token and load the signed-in user's profile
+ *     description: >
+ *       Call once after sign-in. Stamps the user's last-login time. `role` decides the menu:
+ *       `user` sees the three apps, `sysadmin` sees only the Admin panel. No request body.
  *     tags: [Auth]
  *     security:
- *       - bearerAuth: []
+ *       - BearerAuth: []
  *     responses:
  *       200:
- *         description: User context loaded
+ *         description: Profile of the signed-in user
  *         content:
  *           application/json:
  *             schema:
- *               $ref: '#/components/schemas/SuccessResponse'
+ *               type: object
+ *               properties:
+ *                 success: { type: boolean, example: true }
+ *                 message: { type: string, example: "Access verified successfully" }
+ *                 data: { $ref: '#/components/schemas/UserProfile' }
  *       401:
- *         description: Unauthorized
+ *         description: Missing or invalid token
  *         content:
  *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/ErrorResponse'
+ *             schema: { $ref: '#/components/schemas/ApiError' }
+ *       403:
+ *         description: The email isn't an FRP user
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/ApiError' }
  */
 router.post("/verify-access", authenticateJwt, verifyUserAccess);
 

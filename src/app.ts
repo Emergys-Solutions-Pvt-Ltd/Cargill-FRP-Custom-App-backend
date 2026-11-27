@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
 import express from "express";
 import type { Express } from "express";
+import compression from "compression";
 import cors from "cors";
 import helmet from "helmet";
+import { rateLimit } from "express-rate-limit";
 import { pinoHttp } from "pino-http";
 import swaggerUi from "swagger-ui-express";
 import apiRouter from "./routes/index.js";
@@ -13,12 +15,16 @@ import { MESSAGES } from "./constants/message.constants.js";
 import { swaggerSpec } from "./config/swagger.js";
 import { getConfig } from "./config/env.config.js";
 
+const config = getConfig();
 const app: Express = express();
 
-app.use(express.json());
-// app.use(cors({ origin: [...getConfig().corsOrigins] }));
-app.use(cors());
+// Client IPs (rate limiting, logs) come from X-Forwarded-For only for the configured proxy hops.
+app.set("trust proxy", config.trustProxy);
+
 app.use(helmet({ contentSecurityPolicy: false }));
+app.use(cors({ origin: config.corsOrigins === true ? true : [...config.corsOrigins] }));
+app.use(compression());
+app.use(express.json({ limit: config.jsonBodyLimit }));
 app.use(
   pinoHttp({
     logger,
@@ -35,12 +41,32 @@ app.use(
   }),
 );
 app.use(responseHelper);
+app.use(
+  rateLimit({
+    windowMs: config.rateLimit.windowMs,
+    limit: config.rateLimit.max,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    handler: (_req, res) => res.sendResponse(MESSAGES.tooManyRequests),
+  }),
+);
+
+if (config.authDevBypass) {
+  logger.warn(
+    "AUTH_DEV_BYPASS is on: requests without a token may authenticate with an X-Dev-User-Email header.",
+  );
+}
+
+/** Raw OpenAPI document, for client generation and API tooling. */
+app.get("/api-docs.json", (_req, res) => {
+  res.json(swaggerSpec);
+});
 
 app.use(
   "/api-docs",
   swaggerUi.serve,
   swaggerUi.setup(swaggerSpec, {
-    customSiteTitle: "Cargil API Docs",
+    customSiteTitle: "Cargill FRP API Docs",
     swaggerOptions: { persistAuthorization: true },
   }),
 );
