@@ -6,6 +6,7 @@ import { FP_APP } from "../modules/fp/fp.fields.js";
 import { invoiceAppSchemas } from "../modules/invoice-common/invoice-common.docs.js";
 import { LFP_APP } from "../modules/lfp/lfp.fields.js";
 import { RSO_APP } from "../modules/rso/rso.fields.js";
+import { ATTACHMENT_FILE_TYPES } from "../utils/s3Utils.js";
 import { getConfig } from "./env.config.js";
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
@@ -116,6 +117,13 @@ const sharedSchemas = {
       attachmentId: { type: "string", example: "00PFRP000000000001" },
       fileName: { type: "string", nullable: true, example: "freight-processing-invoice.pdf" },
       contentType: { type: "string", nullable: true, example: "application/pdf" },
+      fileType: {
+        type: "string",
+        enum: [...ATTACHMENT_FILE_TYPES],
+        example: "pdf",
+        description:
+          "Kind of file, from the extension (falling back to contentType); map it to an icon and label",
+      },
       sizeBytes: { type: "number", nullable: true },
       description: { type: "string", nullable: true },
       createdDate: { type: "string", format: "date-time", nullable: true },

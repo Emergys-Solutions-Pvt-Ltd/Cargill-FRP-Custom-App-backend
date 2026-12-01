@@ -12,7 +12,12 @@ import {
   invoiceExistsSql,
   invoicePageSql,
 } from "./invoice-common.sql.js";
-import type { AttachmentRow, InvoiceApp, InvoiceQuery, SortItem } from "./invoice-common.types.js";
+import type {
+  AttachmentDbRow,
+  InvoiceApp,
+  InvoiceQuery,
+  SortItem,
+} from "./invoice-common.types.js";
 
 /** COUNT(*) is BIGINT, which pg returns as a string. */
 const toCount = (value: string | undefined): number => Number.parseInt(value ?? "0", 10);
@@ -117,8 +122,8 @@ export const queryInvoiceEmail = async (
 };
 
 /** Attachments whose parent is the given record id. */
-export const queryAttachments = async (parentId: string): Promise<AttachmentRow[]> => {
-  const result = await getPool().query<AttachmentRow>(
+export const queryAttachments = async (parentId: string): Promise<AttachmentDbRow[]> => {
+  const result = await getPool().query<AttachmentDbRow>(
     attachmentsSql(goldTable(ATTACHMENT_TABLE), goldTable(ATTACHMENT_LOG_TABLE)),
     [parentId],
   );

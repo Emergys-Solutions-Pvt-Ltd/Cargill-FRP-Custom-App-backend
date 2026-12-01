@@ -198,6 +198,21 @@
             "nullable": true,
             "example": "application/pdf"
           },
+          "fileType": {
+            "type": "string",
+            "enum": [
+              "pdf",
+              "image",
+              "word",
+              "excel",
+              "powerpoint",
+              "email",
+              "text",
+              "other"
+            ],
+            "example": "pdf",
+            "description": "Kind of file, from the extension (falling back to contentType); map it to an icon and label"
+          },
           "sizeBytes": {
             "type": "number",
             "nullable": true

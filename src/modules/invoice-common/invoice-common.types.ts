@@ -4,6 +4,8 @@
  * handlers and Swagger schemas are generated from it.
  */
 
+import type { AttachmentFileType } from "../../utils/s3Utils.js";
+
 /**
  * Column type as declared in frp_ddl.sql. It decides how the value is selected and returned:
  * - `text` VARCHAR/TEXT → string
@@ -202,6 +204,8 @@ export interface AttachmentRow {
   attachmentId: string;
   fileName: string | null;
   contentType: string | null;
+  /** From the extension, falling back to contentType. Remedyforce stores no document category. */
+  fileType: AttachmentFileType;
   sizeBytes: number | null;
   description: string | null;
   createdDate: Date | null;
@@ -210,3 +214,6 @@ export interface AttachmentRow {
   /** Number of recorded downloads (rows in the download history). */
   downloadCount: number;
 }
+
+/** An attachment as the query returns it; the service adds fileType. */
+export type AttachmentDbRow = Omit<AttachmentRow, "fileType">;

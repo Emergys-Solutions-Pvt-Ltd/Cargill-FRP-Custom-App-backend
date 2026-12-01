@@ -1,3 +1,4 @@
+import { getAttachmentFileType } from "../../utils/s3Utils.js";
 import { toInvoiceQuery } from "./invoice-common.app.js";
 import {
   countCcpp,
@@ -100,9 +101,11 @@ export const fetchInvoiceAttachments = async (
   app: InvoiceApp,
   id: string,
 ): Promise<{ attachments: AttachmentRow[] } | null> => {
-  const [exists, attachments] = await Promise.all([
-    queryInvoiceExists(app, id),
-    queryAttachments(id),
-  ]);
-  return exists ? { attachments } : null;
+  const [exists, rows] = await Promise.all([queryInvoiceExists(app, id), queryAttachments(id)]);
+  if (!exists) return null;
+  const attachments = rows.map((row) => ({
+    ...row,
+    fileType: getAttachmentFileType(row.fileName, row.contentType),
+  }));
+  return { attachments };
 };
