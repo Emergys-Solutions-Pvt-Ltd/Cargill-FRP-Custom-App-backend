@@ -111,14 +111,25 @@ describe("admin schemas", () => {
     assert.deepEqual(errorPaths(getUsersSchema, { app: "fp" }), ["app"]);
   });
 
-  it("won't change role or email on edit-user", () => {
-    assert.deepEqual(
-      errorPaths(editUserSchema, { userId: 2, userName: "x", roleCode: "sysadmin" }),
-      ["roleCode"],
-    );
-    assert.deepEqual(errorPaths(editUserSchema, { userId: 2, userName: "x", email: "a@b.c" }), [
-      "email",
+  it("accepts role and email on edit-user, stored lowercase", () => {
+    const { value, error } = check(editUserSchema, {
+      userId: 2,
+      roleCode: "SysAdmin",
+      email: " Guido.Paladino@Cargill.com ",
+    });
+    assert.equal(error, undefined);
+    assert.deepEqual(value, {
+      userId: 2,
+      roleCode: "sysadmin",
+      email: "guido.paladino@cargill.com",
+    });
+  });
+
+  it("rejects an unknown role, an empty email and an edit with nothing to change", () => {
+    assert.deepEqual(errorPaths(editUserSchema, { userId: 2, roleCode: "superuser" }), [
+      "roleCode",
     ]);
+    assert.deepEqual(errorPaths(editUserSchema, { userId: 2, email: "" }), ["email"]);
     assert.ok(check(editUserSchema, { userId: 2 }).error);
   });
 });

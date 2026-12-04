@@ -88,8 +88,12 @@ The FP CCPP table in Figma has the same 24 columns as the sheet.
 - **Add / Edit forms:** User Role, User Name (required), Email (required), Mobile Number (optional).
   `add-user` no longer requires `phoneNo`. Spaces and hyphens are accepted, so "+91 8986578909" works;
   the number is stored without them.
-- **Edit form** shows Role and Email. The API doesn't let either change (role per the estimate; email
-  is the sign-in identity), so the frontend should show them read-only.
+- **Edit form** shows Role and Email, and both can be changed (Dec 4, matching GOST's edit-user):
+  `edit-user` takes `roleCode` and `email`. Guardrails: an admin can't change their own role or
+  email (422; sending their current values is fine), demoting or deleting the last admin is refused
+  (409), and a caller demoted or deleted while the request ran gets 403. A new role or email applies
+  from the user's next request on every instance, because `authorize` no longer caches the role.
+  The email must be the user's Entra ID sign-in email, or they can't sign in.
 
 ## For the frontend: response keys changed on Nov 27
 
