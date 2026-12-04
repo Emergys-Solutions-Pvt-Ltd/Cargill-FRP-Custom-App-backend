@@ -1,5 +1,7 @@
+import type { PoolClient } from "pg";
 import getPool from "../../config/db.js";
 import { appUserTable } from "../../config/tables.js";
+import type { AppRole } from "../../types/auth.js";
 import { prefixTsQuery } from "../../utils/sql.js";
 import { withTransaction } from "../../utils/transaction.js";
 import type {
@@ -7,7 +9,7 @@ import type {
   AddUserResult,
   DeleteUsersModelResult,
   EditUserInput,
-  EditUserResult,
+  EditUserModelResult,
   GetUsersBody,
   UserRow,
   UserSortKey,
@@ -133,17 +135,63 @@ export const addUserModel = async ({
   }
 };
 
+// ─── Admin writes: row locks ───────────────────────────────────────────────────
+
+interface LockedUser {
+  /** col_user_id (BIGINT, as a string). */
+  userId: string;
+  role: AppRole;
+}
+
 /**
- * Updates the fields that were sent (name, phone, work location); an empty phone or location
- * clears it. Role and email are never changed here. Stamps col_updated_by / col_updated_at.
+ * First statement of every admin write (edit, delete). Locks every sysadmin row plus the given
+ * users FOR UPDATE until the transaction ends, in col_user_id order, and returns them. Because of
+ * this:
+ * - Two admin writes that touch the same users run one after the other, and the second one sees
+ *   what the first committed. Locks are always taken in the same order, so they can't deadlock.
+ * - The caller's role is read again under the lock. A caller who was demoted or deleted after
+ *   `authorize` let the request in (e.g. by another admin a moment earlier) can't finish it.
+ * - The number of sysadmins can't change between the check and the write.
+ * A user who doesn't exist, or was deleted while this statement waited, isn't returned.
+ */
+const lockUsersForChange = async (
+  client: PoolClient,
+  userIds: readonly string[],
+): Promise<LockedUser[]> => {
+  const result = await client.query<LockedUser>(
+    `SELECT col_user_id::text AS "userId",
+            LOWER(col_role)   AS "role"
+     FROM   ${appUserTable()}
+     WHERE  LOWER(col_role) = 'sysadmin' OR col_user_id = ANY($1::bigint[])
+     ORDER  BY col_user_id
+     FOR    UPDATE`,
+    [userIds],
+  );
+  return result.rows;
+};
+
+const isSysadmin = (locked: readonly LockedUser[], userId: string): boolean =>
+  locked.some((user) => user.userId === userId && user.role === "sysadmin");
+
+/**
+ * Updates only the fields that were sent; an empty phone or work location clears it. Stamps
+ * col_updated_by / col_updated_at. Runs in one transaction behind lockUsersForChange, and refuses
+ * with CALLER_NOT_ADMIN (the caller is no longer a sysadmin), USER_NOT_FOUND, or LAST_SYSADMIN
+ * (it would demote the only sysadmin). Email and user name are unique case-insensitively
+ * (EMAIL_EXISTS / USER_NAME_EXISTS, from the DB indexes).
  */
 export const editUserModel = async ({
   userId,
+  roleCode,
   userName,
+  email,
   phoneNo,
   workLocation,
   updatedBy,
-}: EditUserInput): Promise<EditUserResult> => {
+  callerUserId,
+}: EditUserInput): Promise<EditUserModelResult> => {
+  const targetId = String(userId);
+
   const setClauses: string[] = [];
   const params: unknown[] = [];
   const set = (column: string, value: unknown, emptyToNull = false): void => {
@@ -153,45 +201,74 @@ export const editUserModel = async ({
     );
   };
 
+  if (roleCode !== undefined) set("col_role", roleCode);
   if (userName !== undefined) set("col_user_name", userName);
+  if (email !== undefined) set("col_email", email);
   if (phoneNo !== undefined) set("col_phone_no", phoneNo, true);
   if (workLocation !== undefined) set("col_work_location", workLocation, true);
   set("col_updated_by", updatedBy);
   setClauses.push("col_updated_at = CURRENT_TIMESTAMP");
-  params.push(userId);
+  params.push(targetId);
 
   try {
-    const result = await getPool().query<{ userId: string; email: string }>(
-      `UPDATE ${appUserTable()}
-       SET    ${setClauses.join(", ")}
-       WHERE  col_user_id = $${params.length}
-       RETURNING col_user_id::text AS "userId", col_email AS "email"`,
-      params,
-    );
-    return result.rows[0] ?? { error: "USER_NOT_FOUND" };
+    return await withTransaction<EditUserModelResult>(async (client) => {
+      const locked = await lockUsersForChange(client, [callerUserId, targetId]);
+      if (!isSysadmin(locked, callerUserId)) return { error: "CALLER_NOT_ADMIN" };
+
+      const target = locked.find((user) => user.userId === targetId);
+      if (!target) return { error: "USER_NOT_FOUND" };
+
+      const demotesSysadmin = target.role === "sysadmin" && roleCode === "user";
+      const sysadmins = locked.filter((user) => user.role === "sysadmin").length;
+      if (demotesSysadmin && sysadmins <= 1) return { error: "LAST_SYSADMIN" };
+
+      const result = await client.query<{ userId: string }>(
+        `UPDATE ${appUserTable()}
+         SET    ${setClauses.join(", ")}
+         WHERE  col_user_id = $${params.length}
+         RETURNING col_user_id::text AS "userId"`,
+        params,
+      );
+      return result.rows[0] ?? { error: "USER_NOT_FOUND" };
+    });
   } catch (err) {
-    if (uniqueViolation(err) === USER_NAME_UNIQUE) return { error: "USER_NAME_EXISTS" };
+    const constraint = uniqueViolation(err);
+    if (constraint === EMAIL_UNIQUE) return { error: "EMAIL_EXISTS" };
+    if (constraint === USER_NAME_UNIQUE) return { error: "USER_NAME_EXISTS" };
     throw err;
   }
 };
 
 /**
- * Hard-deletes the given users in one transaction. If any id doesn't exist, nothing is deleted
- * (the list the admin acted on is stale) and USERS_NOT_FOUND is returned.
+ * Hard-deletes the given users in one transaction behind lockUsersForChange. All or nothing:
+ * refuses with CALLER_NOT_ADMIN (the caller is no longer a sysadmin), USERS_NOT_FOUND (an id
+ * doesn't exist, so the list the admin acted on is stale), or LAST_SYSADMIN (no sysadmin would
+ * remain; the service already keeps the caller off the list, this holds even without it).
  */
 export const deleteUsersModel = async (
   userIds: readonly number[],
-): Promise<DeleteUsersModelResult> =>
-  withTransaction<DeleteUsersModelResult>(async (client) => {
-    const result = await client.query<{ userId: string; email: string }>(
+  callerUserId: string,
+): Promise<DeleteUsersModelResult> => {
+  const targetIds = new Set(userIds.map(String));
+
+  return withTransaction<DeleteUsersModelResult>(async (client) => {
+    const locked = await lockUsersForChange(client, [callerUserId, ...targetIds]);
+    if (!isSysadmin(locked, callerUserId)) return { error: "CALLER_NOT_ADMIN" };
+
+    const found = locked.filter((user) => targetIds.has(user.userId)).length;
+    if (found !== targetIds.size) return { error: "USERS_NOT_FOUND" };
+
+    const remainingSysadmins = locked.filter(
+      (user) => user.role === "sysadmin" && !targetIds.has(user.userId),
+    ).length;
+    if (remainingSysadmins === 0) return { error: "LAST_SYSADMIN" };
+
+    const result = await client.query<{ userId: string }>(
       `DELETE FROM ${appUserTable()}
        WHERE  col_user_id = ANY($1::bigint[])
-       RETURNING col_user_id::text AS "userId", col_email AS "email"`,
-      [userIds],
+       RETURNING col_user_id::text AS "userId"`,
+      [[...targetIds]],
     );
-    if (result.rows.length !== userIds.length) return { error: "USERS_NOT_FOUND" };
-    return {
-      deletedUserIds: result.rows.map((row) => row.userId),
-      emails: result.rows.map((row) => row.email),
-    };
+    return { deletedUserIds: result.rows.map((row) => row.userId) };
   });
+};

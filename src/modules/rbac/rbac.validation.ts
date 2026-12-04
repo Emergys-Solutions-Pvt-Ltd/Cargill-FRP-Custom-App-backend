@@ -15,7 +15,18 @@ const phoneNo = () =>
     });
 const workLocation = () => Joi.string().trim().max(50);
 const userId = () => Joi.number().integer().positive();
+/** Case-insensitive; stored lowercase to satisfy chk_app_user_role. */
 const role = () => Joi.string().trim().lowercase().valid("sysadmin", "user");
+/**
+ * Stored lowercase, so it matches the token's email however Entra ID cases it. The TLD isn't
+ * checked against IANA's list: internal domains (e.g. *.local in development) are fine.
+ */
+const email = () =>
+  Joi.string()
+    .trim()
+    .lowercase()
+    .email({ tlds: { allow: false } })
+    .max(320);
 
 /** POST /rbac/get-users. Unknown keys are rejected so a misspelled filter isn't silently ignored. */
 export const getUsersSchema = Joi.object<GetUsersBody>({
@@ -38,31 +49,26 @@ export const getUsersSchema = Joi.object<GetUsersBody>({
 
 /** POST /rbac/add-user — "Add New User": User Role, User Name*, Email*, Mobile Number. */
 export const addUserSchema = Joi.object<AddUserBody>({
-  // Case-insensitive; stored lowercase to satisfy chk_app_user_role.
   roleCode: role().required(),
   userName: userName().required(),
-  // Don't check the TLD against IANA's list: internal domains (e.g. *.local in development) are fine.
-  email: Joi.string()
-    .trim()
-    .lowercase()
-    .email({ tlds: { allow: false } })
-    .max(320)
-    .required(),
+  email: email().required(),
   phoneNo: phoneNo().allow(""),
   workLocation: workLocation().allow(""),
 });
 
-/** POST /rbac/edit-user — at least one of userName, phoneNo, workLocation. */
-export const editUserSchema = Joi.object<EditUserBody & { roleCode?: never; email?: never }>({
+/**
+ * POST /rbac/edit-user — "Edit User": Role, User Name, Email, Mobile Number, work location.
+ * Only the fields sent change, so at least one is required. Role and email can't be cleared.
+ */
+export const editUserSchema = Joi.object<EditUserBody>({
   userId: userId().required(),
+  roleCode: role(),
   userName: userName(),
+  email: email(),
   phoneNo: phoneNo().allow(""),
   workLocation: workLocation().allow(""),
-  // Rejected explicitly rather than silently stripped, so the UI learns they can't be changed.
-  roleCode: Joi.any().forbidden().messages({ "any.unknown": "A user's role can't be changed" }),
-  email: Joi.any().forbidden().messages({ "any.unknown": "A user's email can't be changed" }),
 })
-  .or("userName", "phoneNo", "workLocation")
+  .or("roleCode", "userName", "email", "phoneNo", "workLocation")
   .messages({ "object.missing": "At least one field to update must be provided" });
 
 /** POST /rbac/delete-users — the users ticked in the list. */

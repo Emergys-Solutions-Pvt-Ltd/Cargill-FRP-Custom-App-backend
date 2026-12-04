@@ -175,6 +175,21 @@ export const MESSAGES = {
     statusCode: 422,
     messageText: "You can't delete your own account.",
   },
+  cannotChangeOwnRole: {
+    statusFlag: false,
+    statusCode: 422,
+    messageText: "You can't change your own role.",
+  },
+  cannotChangeOwnEmail: {
+    statusFlag: false,
+    statusCode: 422,
+    messageText: "You can't change your own email.",
+  },
+  lastSysadmin: {
+    statusFlag: false,
+    statusCode: 409,
+    messageText: "At least one admin must remain. Nothing was changed.",
+  },
 } as const satisfies Record<string, MessageConfig>;
 
 export type MessageKey = keyof typeof MESSAGES;

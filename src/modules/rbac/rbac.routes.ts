@@ -131,8 +131,13 @@ router.post("/add-user", ...admin, validate(addUserSchema), addUser);
  * @swagger
  * /rbac/edit-user:
  *   post:
- *     summary: Admin — update a user's name, phone or work location
- *     description: Role and email can't be changed. An empty phone or work location clears it.
+ *     summary: Admin — update a user's role, name, email, phone or work location
+ *     description: >
+ *       Only the fields sent change; send at least one besides `userId`. An empty phone or work
+ *       location clears it; role and email can't be cleared.
+ *       An admin can't change their own role or email (422), but may send their current values.
+ *       A new role or email applies from the user's next request. At least one admin always
+ *       remains: demoting the last one is refused (409).
  *     tags: [Admin]
  *     requestBody:
  *       required: true
@@ -144,11 +149,24 @@ router.post("/add-user", ...admin, validate(addUserSchema), addUser);
  *             minProperties: 2
  *             properties:
  *               userId: { type: integer, example: 2 }
+ *               roleCode:
+ *                 type: string
+ *                 enum: [sysadmin, user]
+ *                 description: '"Admin" in the UI is `sysadmin`. Case-insensitive; stored lowercase.'
  *               userName: { type: string, maxLength: 100, example: "Guido Paladino" }
+ *               email:
+ *                 type: string
+ *                 format: email
+ *                 maxLength: 320
+ *                 description: >-
+ *                   Must be the user's Microsoft Entra ID sign-in email: sign-in matches the token's
+ *                   email to this value. Stored lowercase.
+ *                 example: "guido.paladino@cargill.com"
  *               phoneNo:
  *                 type: string
  *                 description: 7–15 digits, optionally starting with +; spaces and hyphens are removed. Empty clears it.
  *               workLocation: { type: string, maxLength: 50 }
+ *           example: { userId: 2, roleCode: "sysadmin", userName: "Guido Paladino" }
  *     responses:
  *       200:
  *         description: User updated
@@ -164,18 +182,26 @@ router.post("/add-user", ...admin, validate(addUserSchema), addUser);
  *                   properties:
  *                     userId: { type: string, example: "2" }
  *       401: { $ref: '#/components/responses/Unauthorized' }
- *       403: { $ref: '#/components/responses/Forbidden' }
+ *       403:
+ *         description: The caller isn't an admin, including one demoted or deleted while the request ran
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/ApiError' }
  *       404:
  *         description: No such user
  *         content:
  *           application/json:
  *             schema: { $ref: '#/components/schemas/ApiError' }
  *       409:
- *         description: User name already in use
+ *         description: Email or user name already in use, or the change would leave no admin
  *         content:
  *           application/json:
  *             schema: { $ref: '#/components/schemas/ApiError' }
- *       422: { $ref: '#/components/responses/ValidationError' }
+ *       422:
+ *         description: Validation error, or an admin changing their own role or email
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/ApiError' }
  */
 router.post("/edit-user", ...admin, validate(editUserSchema), editUser);
 
@@ -186,7 +212,8 @@ router.post("/edit-user", ...admin, validate(editUserSchema), editUser);
  *     summary: Admin — permanently delete the selected users
  *     description: >
  *       Hard delete, all or nothing: if any id doesn't exist, nothing is deleted (404).
- *       The list can't include the caller, so at least one admin always remains.
+ *       The list can't include the caller, and at least one admin always remains.
+ *       Deleted users are refused from their next request.
  *       Download history rows keep the deleted user's id and name.
  *     tags: [Admin]
  *     requestBody:
@@ -219,9 +246,18 @@ router.post("/edit-user", ...admin, validate(editUserSchema), editUser);
  *                   properties:
  *                     deletedUserIds: { type: array, items: { type: string }, example: ["2", "3"] }
  *       401: { $ref: '#/components/responses/Unauthorized' }
- *       403: { $ref: '#/components/responses/Forbidden' }
+ *       403:
+ *         description: The caller isn't an admin, including one demoted or deleted while the request ran
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/ApiError' }
  *       404:
  *         description: At least one id doesn't exist; nothing was deleted
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/ApiError' }
+ *       409:
+ *         description: No admin would remain; nothing was deleted
  *         content:
  *           application/json:
  *             schema: { $ref: '#/components/schemas/ApiError' }

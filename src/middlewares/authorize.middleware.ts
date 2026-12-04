@@ -15,30 +15,17 @@ export interface AppUserProfile {
   role: AppRole;
 }
 
-// ─── Per-process cache ─────────────────────────────────────────────────────────
-// Keyed by lowercase email. Users are hard-deleted and the cache isn't shared between instances,
-// so keep the TTL short: a deleted or changed user loses or changes access within a minute
-// everywhere, immediately on the instance that made the change (clearUserCache).
-const CACHE_TTL_MS = 60 * 1000;
-
-interface CacheEntry {
-  value: AppUserProfile;
-  cachedAt: number;
-}
-
-const userCache = new Map<string, CacheEntry>();
-
 /**
  * Looks up the user by email (case-insensitive, uses gold_uq_app_user_email_ci).
- * Returns null if there is no such user. Misses aren't cached, so a newly added user works at once.
+ * Returns null if there is no such user.
+ *
+ * Deliberately not cached. Roles change (edit-user) and users are hard-deleted, and the API can
+ * run as several instances that share no memory: any cache would let a demoted or deleted admin
+ * keep their old access on the instances that didn't make the change, until it expired. Reading
+ * the row on every request makes a change apply to the caller's next request everywhere, at the
+ * cost of one unique-index lookup on a small table.
  */
 export const getAppUserByEmail = async (email: string): Promise<AppUserProfile | null> => {
-  const key = email.toLowerCase();
-  const now = Date.now();
-
-  const cached = userCache.get(key);
-  if (cached && now - cached.cachedAt < CACHE_TTL_MS) return cached.value;
-
   const result = await getPool().query<AppUserProfile>(
     `SELECT col_user_id::text                    AS "userId",
             COALESCE(col_user_name, col_email)   AS "userName",
@@ -48,19 +35,7 @@ export const getAppUserByEmail = async (email: string): Promise<AppUserProfile |
      LIMIT  1`,
     [email],
   );
-  const row = result.rows[0];
-  if (!row) {
-    userCache.delete(key);
-    return null;
-  }
-
-  userCache.set(key, { value: row, cachedAt: now });
-  return row;
-};
-
-/** Drops the cached profile for one user (call after editing or deleting them). */
-export const clearUserCache = (email: string): void => {
-  userCache.delete(email.toLowerCase());
+  return result.rows[0] ?? null;
 };
 
 /**

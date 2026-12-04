@@ -31,11 +31,18 @@ const ADD_USER_ERRORS: Record<AddUserError, MessageConfig> = {
 };
 
 const EDIT_USER_ERRORS: Record<EditUserError, MessageConfig> = {
+  CALLER_NOT_ADMIN: MESSAGES.forbidden,
+  LAST_SYSADMIN: MESSAGES.lastSysadmin,
   USER_NOT_FOUND: MESSAGES.userNotFound,
+  EMAIL_EXISTS: MESSAGES.userAlreadyExists,
   USER_NAME_EXISTS: MESSAGES.userNameAlreadyExists,
+  CANNOT_CHANGE_OWN_ROLE: MESSAGES.cannotChangeOwnRole,
+  CANNOT_CHANGE_OWN_EMAIL: MESSAGES.cannotChangeOwnEmail,
 };
 
 const DELETE_USERS_ERRORS: Record<DeleteUsersError, MessageConfig> = {
+  CALLER_NOT_ADMIN: MESSAGES.forbidden,
+  LAST_SYSADMIN: MESSAGES.lastSysadmin,
   CANNOT_DELETE_SELF: MESSAGES.cannotDeleteSelf,
   USERS_NOT_FOUND: MESSAGES.usersNotFound,
 };
@@ -66,13 +73,15 @@ export const addUser = handler<AddUserBody>(async (req, res) => {
 
 /**
  * POST /rbac/edit-user
- * Body: { userId, userName?, phoneNo?, workLocation? } — role and email aren't editable.
+ * Body: { userId, roleCode?, userName?, email?, phoneNo?, workLocation? } — at least one field.
+ * An admin can't change their own role or email.
  */
 export const editUser = handler<EditUserBody>(async (req, res) => {
   const updatedBy = req.user?.email;
-  if (!updatedBy) return res.sendResponse(MESSAGES.unauthorized);
+  const callerUserId = req.user?.userId;
+  if (!updatedBy || !callerUserId) return res.sendResponse(MESSAGES.unauthorized);
 
-  const result = await editUserService({ ...req.body, updatedBy });
+  const result = await editUserService({ ...req.body, updatedBy, callerUserId });
   if (isErrorResult<EditUserError>(result)) return res.sendResponse(EDIT_USER_ERRORS[result.error]);
   return res.sendResponse(MESSAGES.userUpdated, { userId: result.userId });
 });
