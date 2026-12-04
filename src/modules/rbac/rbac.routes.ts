@@ -123,6 +123,13 @@ router.post("/get-users", ...admin, validate(getUsersSchema), getUsers);
  *         content:
  *           application/json:
  *             schema: { $ref: '#/components/schemas/ApiError' }
+ *             examples:
+ *               emailInUse:
+ *                 summary: Email already in use
+ *                 value: { success: false, message: "A user with this email already exists." }
+ *               userNameInUse:
+ *                 summary: User name already in use
+ *                 value: { success: false, message: "User name already exists." }
  *       422: { $ref: '#/components/responses/ValidationError' }
  */
 router.post("/add-user", ...admin, validate(addUserSchema), addUser);
@@ -153,6 +160,7 @@ router.post("/add-user", ...admin, validate(addUserSchema), addUser);
  *                 type: string
  *                 enum: [sysadmin, user]
  *                 description: '"Admin" in the UI is `sysadmin`. Case-insensitive; stored lowercase.'
+ *                 example: user
  *               userName: { type: string, maxLength: 100, example: "Guido Paladino" }
  *               email:
  *                 type: string
@@ -165,8 +173,8 @@ router.post("/add-user", ...admin, validate(addUserSchema), addUser);
  *               phoneNo:
  *                 type: string
  *                 description: 7–15 digits, optionally starting with +; spaces and hyphens are removed. Empty clears it.
- *               workLocation: { type: string, maxLength: 50 }
- *           example: { userId: 2, roleCode: "sysadmin", userName: "Guido Paladino" }
+ *                 example: "+91 8986578909"
+ *               workLocation: { type: string, maxLength: 50, example: "Rosario" }
  *     responses:
  *       200:
  *         description: User updated
@@ -187,21 +195,46 @@ router.post("/add-user", ...admin, validate(addUserSchema), addUser);
  *         content:
  *           application/json:
  *             schema: { $ref: '#/components/schemas/ApiError' }
+ *             example: { success: false, message: "Forbidden access" }
  *       404:
  *         description: No such user
  *         content:
  *           application/json:
  *             schema: { $ref: '#/components/schemas/ApiError' }
+ *             example: { success: false, message: "User not found." }
  *       409:
  *         description: Email or user name already in use, or the change would leave no admin
  *         content:
  *           application/json:
  *             schema: { $ref: '#/components/schemas/ApiError' }
+ *             examples:
+ *               emailInUse:
+ *                 summary: Email already in use
+ *                 value: { success: false, message: "A user with this email already exists." }
+ *               userNameInUse:
+ *                 summary: User name already in use
+ *                 value: { success: false, message: "User name already exists." }
+ *               lastAdmin:
+ *                 summary: Would demote the last admin
+ *                 value: { success: false, message: "At least one admin must remain. Nothing was changed." }
  *       422:
  *         description: Validation error, or an admin changing their own role or email
  *         content:
  *           application/json:
  *             schema: { $ref: '#/components/schemas/ApiError' }
+ *             examples:
+ *               validation:
+ *                 summary: A field is invalid
+ *                 value:
+ *                   success: false
+ *                   message: "Validation failed. Please check the errors and try again."
+ *                   errors: { roleCode: "roleCode must be one of [sysadmin, user]" }
+ *               ownRole:
+ *                 summary: Admin changing their own role
+ *                 value: { success: false, message: "You can't change your own role." }
+ *               ownEmail:
+ *                 summary: Admin changing their own email
+ *                 value: { success: false, message: "You can't change your own email." }
  */
 router.post("/edit-user", ...admin, validate(editUserSchema), editUser);
 
@@ -251,21 +284,34 @@ router.post("/edit-user", ...admin, validate(editUserSchema), editUser);
  *         content:
  *           application/json:
  *             schema: { $ref: '#/components/schemas/ApiError' }
+ *             example: { success: false, message: "Forbidden access" }
  *       404:
  *         description: At least one id doesn't exist; nothing was deleted
  *         content:
  *           application/json:
  *             schema: { $ref: '#/components/schemas/ApiError' }
+ *             example: { success: false, message: "One or more users were not found. Nothing was deleted." }
  *       409:
  *         description: No admin would remain; nothing was deleted
  *         content:
  *           application/json:
  *             schema: { $ref: '#/components/schemas/ApiError' }
+ *             example: { success: false, message: "At least one admin must remain. Nothing was changed." }
  *       422:
  *         description: Validation error, or the list includes the caller
  *         content:
  *           application/json:
  *             schema: { $ref: '#/components/schemas/ApiError' }
+ *             examples:
+ *               validation:
+ *                 summary: A field is invalid
+ *                 value:
+ *                   success: false
+ *                   message: "Validation failed. Please check the errors and try again."
+ *                   errors: { userIds: "userIds must contain at least 1 items" }
+ *               self:
+ *                 summary: The list includes the caller
+ *                 value: { success: false, message: "You can't delete your own account." }
  */
 router.post("/delete-users", ...admin, validate(deleteUsersSchema), deleteUsers);
 

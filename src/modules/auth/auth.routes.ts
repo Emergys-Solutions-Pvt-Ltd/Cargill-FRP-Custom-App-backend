@@ -31,11 +31,13 @@ const router: Router = Router();
  *         content:
  *           application/json:
  *             schema: { $ref: '#/components/schemas/ApiError' }
+ *             example: { success: false, message: "Unauthorized Request" }
  *       403:
  *         description: The email isn't an FRP user
  *         content:
  *           application/json:
  *             schema: { $ref: '#/components/schemas/ApiError' }
+ *             example: { success: false, message: "Forbidden access" }
  */
 router.post("/verify-access", authenticateJwt, verifyUserAccess);
 
