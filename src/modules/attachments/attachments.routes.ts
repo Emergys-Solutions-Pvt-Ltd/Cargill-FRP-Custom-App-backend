@@ -48,6 +48,13 @@ const appUser = [authenticateJwt, authorize("user")];
  *         content:
  *           application/json:
  *             schema: { $ref: '#/components/schemas/ApiError' }
+ *             examples:
+ *               attachment:
+ *                 summary: No such attachment
+ *                 value: { success: false, message: "Attachment not found." }
+ *               file:
+ *                 summary: The attachment has no stored file
+ *                 value: { success: false, message: "File not found." }
  *       422: { $ref: '#/components/responses/ValidationError' }
  */
 router.post("/get-link", ...appUser, validate(fileLinkSchema), getAttachmentLink);
@@ -88,6 +95,7 @@ router.post("/get-link", ...appUser, validate(fileLinkSchema), getAttachmentLink
  *         content:
  *           application/json:
  *             schema: { $ref: '#/components/schemas/ApiError' }
+ *             example: { success: false, message: "Attachment not found." }
  *       422: { $ref: '#/components/responses/ValidationError' }
  */
 router.post(
