@@ -86,9 +86,10 @@ Landing filters are flat keys: a multi-select takes an array (`status: ["Settled
 ## 4. Tests
 
 ```bash
-npm test          # unit tests (no database needed)
-npm run typecheck # src and tests
+npm test             # unit tests (no database needed)
+npm run typecheck    # src and tests
 npm run lint
+npm run format:check # Prettier, no writes
 ```
 
 `test/unit/field-mapping.test.ts` checks every column each app uses against `db/init/01_frp_ddl.sql`, so a typo or a wrong type in a field list fails the build.

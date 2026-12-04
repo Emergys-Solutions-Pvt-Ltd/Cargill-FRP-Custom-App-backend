@@ -32,7 +32,8 @@ Swagger UI: `http://localhost:3000/api-docs`
 | `npm test`               | Unit tests (node:test, no database needed) |
 | `npm run typecheck`      | `tsc --noEmit` for `src/` and `test/`      |
 | `npm run lint`           | ESLint (typescript-eslint, flat config)    |
-| `npm run format`         | Prettier                                   |
+| `npm run format`         | Prettier, rewrites files                   |
+| `npm run format:check`   | Prettier, fails on unformatted files       |
 | `npm run openapi:export` | Write the OpenAPI spec to `openapi.json`   |
 
 ## Project layout

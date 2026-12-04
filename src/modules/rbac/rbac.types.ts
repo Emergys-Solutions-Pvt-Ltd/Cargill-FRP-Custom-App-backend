@@ -101,22 +101,16 @@ export type AddUserResult = { userId: string; userGuid: string } | ErrorResult<A
 export type AdminWriteError = "CALLER_NOT_ADMIN" | "LAST_SYSADMIN";
 
 export type EditUserModelError =
-  | AdminWriteError
-  | "USER_NOT_FOUND"
-  | "EMAIL_EXISTS"
-  | "USER_NAME_EXISTS";
+  AdminWriteError | "USER_NOT_FOUND" | "EMAIL_EXISTS" | "USER_NAME_EXISTS";
 export type EditUserModelResult = { userId: string } | ErrorResult<EditUserModelError>;
 
 /** Self-service limits, checked before the database: an admin can't lock themselves out. */
 export type EditUserError =
-  | EditUserModelError
-  | "CANNOT_CHANGE_OWN_ROLE"
-  | "CANNOT_CHANGE_OWN_EMAIL";
+  EditUserModelError | "CANNOT_CHANGE_OWN_ROLE" | "CANNOT_CHANGE_OWN_EMAIL";
 export type EditUserResult = EditUserModelResult | ErrorResult<EditUserError>;
 
 export type DeleteUsersModelResult =
-  | { deletedUserIds: string[] }
-  | ErrorResult<AdminWriteError | "USERS_NOT_FOUND">;
+  { deletedUserIds: string[] } | ErrorResult<AdminWriteError | "USERS_NOT_FOUND">;
 
 export type DeleteUsersError = AdminWriteError | "CANNOT_DELETE_SELF" | "USERS_NOT_FOUND";
 export type DeleteUsersResult = { deletedUserIds: string[] } | ErrorResult<DeleteUsersError>;
