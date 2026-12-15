@@ -54,16 +54,28 @@ const router: Router = Router();
  *         content:
  *           application/json:
  *             schema: { $ref: '#/components/schemas/ApiError' }
+ *             example: { success: false, message: "File link is invalid or has expired." }
  *       404:
  *         description: File not found, or STORAGE_DRIVER isn't local
  *         content:
  *           application/json:
  *             schema: { $ref: '#/components/schemas/ApiError' }
+ *             examples:
+ *               file:
+ *                 summary: No such file
+ *                 value: { success: false, message: "File not found." }
+ *               notLocal:
+ *                 summary: STORAGE_DRIVER isn't local
+ *                 value: { success: false, message: "Resource not found." }
  *       422:
  *         description: Validation error
  *         content:
  *           application/json:
  *             schema: { $ref: '#/components/schemas/ApiError' }
+ *             example:
+ *               success: false
+ *               message: "Validation failed. Please check the errors and try again."
+ *               errors: { sig: "sig is required" }
  */
 router.get("/", validate(localFileQuerySchema, "query"), getLocalFile);
 

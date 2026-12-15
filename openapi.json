@@ -29,17 +29,14 @@
           },
           "message": {
             "type": "string",
-            "example": "Invoice not found."
+            "description": "Why the request failed, worded for the UI"
           },
           "errors": {
             "type": "object",
             "additionalProperties": {
               "type": "string"
             },
-            "description": "Validation errors by field (422 only)",
-            "example": {
-              "id": "id is required"
-            }
+            "description": "Validation errors by field (422 only)"
           }
         }
       },
@@ -1923,6 +1920,10 @@
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/ApiError"
+            },
+            "example": {
+              "success": false,
+              "message": "Unauthorized Request"
             }
           }
         }
@@ -1933,6 +1934,10 @@
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/ApiError"
+            },
+            "example": {
+              "success": false,
+              "message": "Forbidden access"
             }
           }
         }
@@ -1943,6 +1948,10 @@
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/ApiError"
+            },
+            "example": {
+              "success": false,
+              "message": "Invoice not found."
             }
           }
         }
@@ -1953,6 +1962,13 @@
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/ApiError"
+            },
+            "example": {
+              "success": false,
+              "message": "Validation failed. Please check the errors and try again.",
+              "errors": {
+                "page": "page must be greater than or equal to 1"
+              }
             }
           }
         }
@@ -2623,6 +2639,22 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "emailInUse": {
+                    "summary": "Email already in use",
+                    "value": {
+                      "success": false,
+                      "message": "A user with this email already exists."
+                    }
+                  },
+                  "userNameInUse": {
+                    "summary": "User name already in use",
+                    "value": {
+                      "success": false,
+                      "message": "User name already exists."
+                    }
+                  }
                 }
               }
             }
@@ -2661,7 +2693,8 @@
                       "sysadmin",
                       "user"
                     ],
-                    "description": "\"Admin\" in the UI is `sysadmin`. Case-insensitive; stored lowercase."
+                    "description": "\"Admin\" in the UI is `sysadmin`. Case-insensitive; stored lowercase.",
+                    "example": "user"
                   },
                   "userName": {
                     "type": "string",
@@ -2677,18 +2710,15 @@
                   },
                   "phoneNo": {
                     "type": "string",
-                    "description": "7–15 digits, optionally starting with +; spaces and hyphens are removed. Empty clears it."
+                    "description": "7–15 digits, optionally starting with +; spaces and hyphens are removed. Empty clears it.",
+                    "example": "+91 8986578909"
                   },
                   "workLocation": {
                     "type": "string",
-                    "maxLength": 50
+                    "maxLength": 50,
+                    "example": "Rosario"
                   }
                 }
-              },
-              "example": {
-                "userId": 2,
-                "roleCode": "sysadmin",
-                "userName": "Guido Paladino"
               }
             }
           }
@@ -2732,6 +2762,10 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Forbidden access"
                 }
               }
             }
@@ -2742,6 +2776,10 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "success": false,
+                  "message": "User not found."
                 }
               }
             }
@@ -2752,6 +2790,29 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "emailInUse": {
+                    "summary": "Email already in use",
+                    "value": {
+                      "success": false,
+                      "message": "A user with this email already exists."
+                    }
+                  },
+                  "userNameInUse": {
+                    "summary": "User name already in use",
+                    "value": {
+                      "success": false,
+                      "message": "User name already exists."
+                    }
+                  },
+                  "lastAdmin": {
+                    "summary": "Would demote the last admin",
+                    "value": {
+                      "success": false,
+                      "message": "At least one admin must remain. Nothing was changed."
+                    }
+                  }
                 }
               }
             }
@@ -2762,6 +2823,32 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "validation": {
+                    "summary": "A field is invalid",
+                    "value": {
+                      "success": false,
+                      "message": "Validation failed. Please check the errors and try again.",
+                      "errors": {
+                        "roleCode": "roleCode must be one of [sysadmin, user]"
+                      }
+                    }
+                  },
+                  "ownRole": {
+                    "summary": "Admin changing their own role",
+                    "value": {
+                      "success": false,
+                      "message": "You can't change your own role."
+                    }
+                  },
+                  "ownEmail": {
+                    "summary": "Admin changing their own email",
+                    "value": {
+                      "success": false,
+                      "message": "You can't change your own email."
+                    }
+                  }
                 }
               }
             }
@@ -2849,6 +2936,10 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Forbidden access"
                 }
               }
             }
@@ -2859,6 +2950,10 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "success": false,
+                  "message": "One or more users were not found. Nothing was deleted."
                 }
               }
             }
@@ -2869,6 +2964,10 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "success": false,
+                  "message": "At least one admin must remain. Nothing was changed."
                 }
               }
             }
@@ -2879,6 +2978,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "validation": {
+                    "summary": "A field is invalid",
+                    "value": {
+                      "success": false,
+                      "message": "Validation failed. Please check the errors and try again.",
+                      "errors": {
+                        "userIds": "userIds must contain at least 1 items"
+                      }
+                    }
+                  },
+                  "self": {
+                    "summary": "The list includes the caller",
+                    "value": {
+                      "success": false,
+                      "message": "You can't delete your own account."
+                    }
+                  }
                 }
               }
             }
@@ -2963,6 +3081,10 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "success": false,
+                  "message": "File link is invalid or has expired."
                 }
               }
             }
@@ -2973,6 +3095,22 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "file": {
+                    "summary": "No such file",
+                    "value": {
+                      "success": false,
+                      "message": "File not found."
+                    }
+                  },
+                  "notLocal": {
+                    "summary": "STORAGE_DRIVER isn't local",
+                    "value": {
+                      "success": false,
+                      "message": "Resource not found."
+                    }
+                  }
                 }
               }
             }
@@ -2983,6 +3121,13 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Validation failed. Please check the errors and try again.",
+                  "errors": {
+                    "sig": "sig is required"
+                  }
                 }
               }
             }
@@ -3857,6 +4002,10 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Unauthorized Request"
                 }
               }
             }
@@ -3867,6 +4016,10 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Forbidden access"
                 }
               }
             }
@@ -3944,6 +4097,22 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "attachment": {
+                    "summary": "No such attachment",
+                    "value": {
+                      "success": false,
+                      "message": "Attachment not found."
+                    }
+                  },
+                  "file": {
+                    "summary": "The attachment has no stored file",
+                    "value": {
+                      "success": false,
+                      "message": "File not found."
+                    }
+                  }
                 }
               }
             }
@@ -4027,6 +4196,10 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Attachment not found."
                 }
               }
             }

@@ -1,11 +1,13 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import swaggerJsdoc from "swagger-jsdoc";
+import { MESSAGES } from "../constants/message.constants.js";
 import { DEV_USER_HEADER } from "../middlewares/auth.middleware.js";
 import { FP_APP } from "../modules/fp/fp.fields.js";
 import { invoiceAppSchemas } from "../modules/invoice-common/invoice-common.docs.js";
 import { LFP_APP } from "../modules/lfp/lfp.fields.js";
 import { RSO_APP } from "../modules/rso/rso.fields.js";
+import type { MessageConfig } from "../types/common.js";
 import { ATTACHMENT_FILE_TYPES } from "../utils/s3Utils.js";
 import { getConfig } from "./env.config.js";
 
@@ -16,9 +18,19 @@ const routeFiles = path
   .join(currentDir, "..", "modules", "*", "*.routes.{ts,js}")
   .replace(/\\/g, "/");
 
-const errorResponse = (description: string) => ({
+/** A shared error response. Its example is the message the API actually sends for it. */
+const errorResponse = (
+  description: string,
+  message: MessageConfig,
+  errors?: Record<string, string>,
+) => ({
   description,
-  content: { "application/json": { schema: { $ref: "#/components/schemas/ApiError" } } },
+  content: {
+    "application/json": {
+      schema: { $ref: "#/components/schemas/ApiError" },
+      example: { success: false, message: message.messageText, ...(errors && { errors }) },
+    },
+  },
 });
 
 /** Schemas used by more than one module. App-specific ones are generated from the app definitions. */
@@ -27,12 +39,11 @@ const sharedSchemas = {
     type: "object",
     properties: {
       success: { type: "boolean", example: false },
-      message: { type: "string", example: "Invoice not found." },
+      message: { type: "string", description: "Why the request failed, worded for the UI" },
       errors: {
         type: "object",
         additionalProperties: { type: "string" },
         description: "Validation errors by field (422 only)",
-        example: { id: "id is required" },
       },
     },
   },
@@ -240,10 +251,20 @@ const buildSpec = (): object => {
           ...invoiceAppSchemas(LFP_APP),
         },
         responses: {
-          Unauthorized: errorResponse("Missing or invalid token"),
-          Forbidden: errorResponse("Signed-in user isn't allowed to use this endpoint"),
-          InvoiceNotFound: errorResponse("No such invoice, or it is soft-deleted"),
-          ValidationError: errorResponse("Validation error; `errors` lists each field"),
+          Unauthorized: errorResponse("Missing or invalid token", MESSAGES.unauthorized),
+          Forbidden: errorResponse(
+            "Signed-in user isn't allowed to use this endpoint",
+            MESSAGES.forbidden,
+          ),
+          InvoiceNotFound: errorResponse(
+            "No such invoice, or it is soft-deleted",
+            MESSAGES.invoiceNotFound,
+          ),
+          ValidationError: errorResponse(
+            "Validation error; `errors` lists each field",
+            MESSAGES.validationError,
+            { page: "page must be greater than or equal to 1" },
+          ),
         },
       },
       security: authDevBypass ? [{ BearerAuth: [] }, { DevUserEmail: [] }] : [{ BearerAuth: [] }],

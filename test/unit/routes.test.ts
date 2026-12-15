@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Router } from "express";
 import { swaggerSpec } from "../../src/config/swagger.js";
+import { MESSAGES } from "../../src/constants/message.constants.js";
 import attachmentsRoutes from "../../src/modules/attachments/attachments.routes.js";
 import authRoutes from "../../src/modules/auth/auth.routes.js";
 import fpRoutes from "../../src/modules/fp/fp.routes.js";
@@ -83,6 +84,22 @@ describe("Swagger", () => {
         );
       }
     }
+  });
+
+  it("shows only messages the API really sends in error examples", () => {
+    const sent = new Set<string>(Object.values(MESSAGES).map((config) => config.messageText));
+    const shown: string[] = [];
+    const collect = (node: unknown): void => {
+      if (Array.isArray(node)) return node.forEach(collect);
+      if (!node || typeof node !== "object") return;
+      const { success, message } = node as { success?: unknown; message?: unknown };
+      if (success === false && typeof message === "string") shown.push(message);
+      Object.values(node).forEach(collect);
+    };
+    collect(spec);
+
+    assert.ok(shown.length > 0);
+    for (const message of shown) assert.ok(sent.has(message), `not in MESSAGES: "${message}"`);
   });
 
   it("resolves every $ref", () => {
