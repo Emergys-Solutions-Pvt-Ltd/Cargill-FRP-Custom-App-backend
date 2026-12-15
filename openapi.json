@@ -772,7 +772,7 @@
           "globalSearch": {
             "type": "string",
             "maxLength": 200,
-            "description": "Case-insensitive \"contains\" match across the landing columns: invoiceId, status, firstInvoiceNumber, secondInvoiceNumber, countryStation, vendorName, cuit"
+            "description": "Every word must match the start of a word in gold.tbl_ros_invoice.search_vector, which the data team builds from the landing columns. Case-insensitive; numbers match from their first digit. E.g. \"jubecar\", \"IN-0000407181\", \"2026-07\". Text with no letters or digits doesn't filter."
           },
           "sort": {
             "type": "array",
@@ -870,7 +870,7 @@
           "globalSearch": {
             "type": "string",
             "maxLength": 200,
-            "description": "Case-insensitive \"contains\" match across the landing columns: invoiceId, status, firstInvoiceNumber, secondInvoiceNumber, countryStation, vendorName, cuit"
+            "description": "Every word must match the start of a word in gold.tbl_ros_invoice.search_vector, which the data team builds from the landing columns. Case-insensitive; numbers match from their first digit. E.g. \"jubecar\", \"IN-0000407181\", \"2026-07\". Text with no letters or digits doesn't filter."
           },
           "status": {
             "type": "array",
@@ -942,7 +942,7 @@
             "description": "Column: col_bmcrf_email_reception_date__c"
           },
           "firstInvoiceNumber": {
-            "type": "integer",
+            "type": "string",
             "nullable": true,
             "description": "Column: col_bmcrf_1_invoice_number__c"
           },
@@ -988,7 +988,7 @@
             "description": "Column: col_name"
           },
           "firstInvoiceNumber": {
-            "type": "integer",
+            "type": "string",
             "nullable": true,
             "description": "Column: col_bmcrf_1_invoice_number__c"
           },
@@ -999,8 +999,8 @@
           },
           "cuit": {
             "type": "string",
-            "description": "Whole number sent as a string so no digit is lost. Column: col_bmcrf_cuit_formula__c",
-            "nullable": true
+            "nullable": true,
+            "description": "Column: col_bmcrf_cuit_formula__c"
           },
           "vendorLegalName": {
             "type": "string",
@@ -1050,7 +1050,7 @@
             "description": "Column: col_bmcrf_invoice_subtotal_with_tax__c"
           },
           "code": {
-            "type": "integer",
+            "type": "string",
             "nullable": true,
             "description": "Column: col_bmcrf_code__c"
           },
@@ -1155,7 +1155,7 @@
             "description": "\"Nomble BP\". Column: col_bmcrf_country_station__c"
           },
           "bp": {
-            "type": "integer",
+            "type": "string",
             "nullable": true,
             "description": "Column: col_bmcrf_bp__c"
           },
@@ -1180,7 +1180,7 @@
             "description": "Column: col_bmcrf_status__c"
           },
           "valor": {
-            "type": "number",
+            "type": "string",
             "nullable": true,
             "description": "Column: col_bmcrf_valor__c"
           },
@@ -1269,7 +1269,7 @@
           "globalSearch": {
             "type": "string",
             "maxLength": 200,
-            "description": "Case-insensitive \"contains\" match across the landing columns: invoiceId, firstInvoiceNumber, secondInvoiceNumber, countryStation, vendorName, cuit, status"
+            "description": "Every word must match the start of a word in gold.tbl_frp_invoice.search_vector, which the data team builds from the landing columns. Case-insensitive; numbers match from their first digit. E.g. \"jubecar\", \"IN-0000407181\", \"2026-07\". Text with no letters or digits doesn't filter."
           },
           "sort": {
             "type": "array",
@@ -1378,7 +1378,7 @@
           "globalSearch": {
             "type": "string",
             "maxLength": 200,
-            "description": "Case-insensitive \"contains\" match across the landing columns: invoiceId, firstInvoiceNumber, secondInvoiceNumber, countryStation, vendorName, cuit, status"
+            "description": "Every word must match the start of a word in gold.tbl_frp_invoice.search_vector, which the data team builds from the landing columns. Case-insensitive; numbers match from their first digit. E.g. \"jubecar\", \"IN-0000407181\", \"2026-07\". Text with no letters or digits doesn't filter."
           },
           "status": {
             "type": "array",
@@ -1459,7 +1459,7 @@
             "description": "Column: col_bmcrf_status__c"
           },
           "firstInvoiceNumber": {
-            "type": "integer",
+            "type": "string",
             "nullable": true,
             "description": "Column: col_bmcrf_1_invoice_number__c"
           },
@@ -1500,7 +1500,7 @@
             "description": "Column: col_name"
           },
           "firstInvoiceNumber": {
-            "type": "integer",
+            "type": "string",
             "nullable": true,
             "description": "Column: col_bmcrf_1_invoice_number__c"
           },
@@ -1772,7 +1772,7 @@
           "globalSearch": {
             "type": "string",
             "maxLength": 200,
-            "description": "Case-insensitive \"contains\" match across the landing columns: invoiceId, status, firstInvoiceNumber, secondInvoiceNumber, countryBusiness, vendorName, taxId"
+            "description": "Every word must match the start of a word in gold.tbl_lfp_invoice.search_vector, which the data team builds from the landing columns. Case-insensitive; numbers match from their first digit. E.g. \"jubecar\", \"IN-0000407181\", \"2026-07\". Text with no letters or digits doesn't filter."
           },
           "sort": {
             "type": "array",
@@ -1870,7 +1870,7 @@
           "globalSearch": {
             "type": "string",
             "maxLength": 200,
-            "description": "Case-insensitive \"contains\" match across the landing columns: invoiceId, status, firstInvoiceNumber, secondInvoiceNumber, countryBusiness, vendorName, taxId"
+            "description": "Every word must match the start of a word in gold.tbl_lfp_invoice.search_vector, which the data team builds from the landing columns. Case-insensitive; numbers match from their first digit. E.g. \"jubecar\", \"IN-0000407181\", \"2026-07\". Text with no letters or digits doesn't filter."
           },
           "status": {
             "type": "array",

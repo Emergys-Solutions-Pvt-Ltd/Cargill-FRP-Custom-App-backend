@@ -11,7 +11,7 @@ import type { FieldDef, FilterDef, ListFieldDef } from "../invoice-common/invoic
 /** Sheet "FRP Landing page", plus the record id and Status (Figma). */
 export const FP_LIST_FIELDS = [
   { key: "id", column: "col_id", type: "text", sortable: false },
-  { key: "invoiceId", column: "col_name", type: "text", searchable: true },
+  { key: "invoiceId", column: "col_name", type: "text" },
   {
     key: "receptionDate",
     column: "col_bmcrf_reception_date_time__c",
@@ -19,32 +19,16 @@ export const FP_LIST_FIELDS = [
     note: "The sheet gives the API name as the column; mapped to col_bmcrf_reception_date_time__c",
   },
   { key: "emailReceptionDate", column: "col_bmcrf_email_reception_date__c", type: "timestamp" },
-  {
-    key: "firstInvoiceNumber",
-    column: "col_bmcrf_1_invoice_number__c",
-    type: "integer",
-    searchable: true,
-  },
-  {
-    key: "secondInvoiceNumber",
-    column: "col_bmcrf_2_invoice_number__c",
-    type: "text",
-    searchable: true,
-  },
-  {
-    key: "countryStation",
-    column: "col_bmcrf_country_stations__c",
-    type: "text",
-    searchable: true,
-  },
-  { key: "vendorName", column: "col_bmcrf_vendor_name__c", type: "text", searchable: true },
-  { key: "cuit", column: "col_bmcrf_cuit__c", type: "text", searchable: true },
+  { key: "firstInvoiceNumber", column: "col_bmcrf_1_invoice_number__c", type: "text" },
+  { key: "secondInvoiceNumber", column: "col_bmcrf_2_invoice_number__c", type: "text" },
+  { key: "countryStation", column: "col_bmcrf_country_stations__c", type: "text" },
+  { key: "vendorName", column: "col_bmcrf_vendor_name__c", type: "text" },
+  { key: "cuit", column: "col_bmcrf_cuit__c", type: "text" },
   // TODO(mapping): Status is a column on the Figma landing table but not in the sheet.
   {
     key: "status",
     column: "col_bmcrf_status__c",
     type: "text",
-    searchable: true,
     note: "On the Figma landing table, not in the mapping sheet",
   },
 ] as const satisfies readonly ListFieldDef[];
@@ -73,10 +57,10 @@ export const FP_FILTERS = [
 export const FP_DETAIL_FIELDS = [
   { key: "id", column: "col_id", type: "text" },
   { key: "invoiceId", column: "col_name", type: "text" },
-  { key: "firstInvoiceNumber", column: "col_bmcrf_1_invoice_number__c", type: "integer" },
+  { key: "firstInvoiceNumber", column: "col_bmcrf_1_invoice_number__c", type: "text" },
   { key: "secondInvoiceNumber", column: "col_bmcrf_2_invoice_number__c", type: "text" },
   // TODO(mapping): the landing sheet uses BMCRF_CUIT__c, the Details sheet BMCRF_CUIT_Formula__c.
-  { key: "cuit", column: "col_bmcrf_cuit_formula__c", type: "bigint" },
+  { key: "cuit", column: "col_bmcrf_cuit_formula__c", type: "text" },
   { key: "vendorLegalName", column: "col_bmcrf_vendor_name__c", type: "text" },
   { key: "invoiceDate", column: "col_bmcrf_invoice_date__c", type: "date" },
   { key: "expiryDays", column: "col_bmcrf_expiry_days__c", type: "text", note: 'e.g. "15 Days"' },
@@ -90,7 +74,7 @@ export const FP_DETAIL_FIELDS = [
     column: "col_bmcrf_invoice_subtotal_with_tax__c",
     type: "number",
   },
-  { key: "code", column: "col_bmcrf_code__c", type: "integer" },
+  { key: "code", column: "col_bmcrf_code__c", type: "text" },
   { key: "invoiceNoOfLines", column: "col_bmcrf_invoice_number_of_lines__c", type: "number" },
   { key: "stage", column: "col_bmcrf_stage__c", type: "text" },
   { key: "status", column: "col_bmcrf_status__c", type: "text" },
@@ -124,12 +108,12 @@ export const FP_CCPP_FIELDS = [
   { key: "loadFicha", column: "col_bmcrf_load_ficha__c", type: "text" },
   { key: "fecha", column: "col_bmcrf_fecha__c", type: "date" },
   { key: "bpName", column: "col_bmcrf_country_station__c", type: "text", note: '"Nomble BP"' },
-  { key: "bp", column: "col_bmcrf_bp__c", type: "integer" },
+  { key: "bp", column: "col_bmcrf_bp__c", type: "text" },
   { key: "tipoOperFlete", column: "col_bmcrf_tipo_oper_flete__c", type: "text" },
   { key: "producto", column: "col_bmcrf_producto__c", type: "text" },
   { key: "emitDocLegal", column: "col_bmcrf_emit_doc_legal__c", type: "text" },
   { key: "status", column: "col_bmcrf_status__c", type: "text" },
-  { key: "valor", column: "col_bmcrf_valor__c", type: "number" },
+  { key: "valor", column: "col_bmcrf_valor__c", type: "text" },
   { key: "km", column: "col_bmcrf_km_soe__c", type: "number" },
   { key: "toneladas", column: "col_bmcrf_tn_soe__c", type: "number" },
   { key: "tarifaUnitaria", column: "col_bmcrf_unitprice_soe__c", type: "number" },

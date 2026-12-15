@@ -1,4 +1,4 @@
-import { containsPattern } from "../../utils/sql.js";
+import { prefixTsQuery } from "../../utils/sql.js";
 import type {
   FieldDef,
   InvoiceApp,
@@ -20,6 +20,12 @@ export const KEY = /^[a-z][A-Za-z0-9]*$/;
 
 /** Upper bound of values returned for one filter dropdown. */
 export const MAX_FILTER_OPTIONS = 1000;
+
+/**
+ * Global-search column on every invoice table: a GIN-indexed tsvector the data team builds once
+ * from the landing columns (the data is read-only), see the end of db/init/01_frp_ddl.sql.
+ */
+export const SEARCH_VECTOR = "search_vector";
 
 export interface SqlWithParams {
   sql: string;
@@ -55,6 +61,9 @@ export const selectList = (fields: readonly FieldDef[]): string => {
  * WHERE clause for the landing list, its count and the filter options: soft-deleted rows are
  * excluded, then global search and each active filter are ANDed. `excludeFilter` leaves one filter
  * out, so a dropdown lists every value still reachable under the *other* filters.
+ *
+ * Global search: every word must match the start of a word in the search vector (see
+ * prefixTsQuery). Text with no letters or digits doesn't filter.
  */
 export const invoiceWhere = (
   app: InvoiceApp,
@@ -68,10 +77,8 @@ export const invoiceWhere = (
     return `$${params.length}`;
   };
 
-  const term = query.globalSearch?.trim();
-  if (term) {
-    conditions.push(`${app.searchExpression} ILIKE ${bind(containsPattern(term))} ESCAPE '\\'`);
-  }
+  const tsQuery = query.globalSearch ? prefixTsQuery(query.globalSearch) : undefined;
+  if (tsQuery) conditions.push(`${SEARCH_VECTOR} @@ to_tsquery('simple', ${bind(tsQuery)})`);
 
   for (const filter of app.filters) {
     if (filter.key === excludeFilter) continue;

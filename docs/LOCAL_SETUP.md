@@ -15,12 +15,12 @@ docker compose -f docker-compose.local.yml up -d
 
 On first start this runs, in order:
 
-| File                       | What it does                                                                                                                                                                                   |
-| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `db/init/00_schema.sql`    | Creates the `gold` schema                                                                                                                                                                      |
-| `db/init/01_frp_ddl.sql`   | Copy of `frp_ddl.sql`: users, invoice and CCPP tables for Rosario GO, Freight Processing and LATAM, attachments, view logs                                                                     |
-| `db/init/02_seed_mock.sql` | Mock rows: 3 users, 13 FP / 6 RSO / 6 LFP invoices (the last of each soft-deleted), 43 / 10 / 4 CCPP lines, 6 attachments (one soft-deleted, one on a non-FRP record), 3 download-history rows |
-| `db/init/03_indexes.sql`   | Indexes the API relies on (CCPP by invoice, landing default sort, download history). Also a hand-off to the data team for the shared environments                                              |
+| File                       | What it does                                                                                                                                                                                                                          |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `db/init/00_schema.sql`    | Creates the `gold` schema                                                                                                                                                                                                             |
+| `db/init/01_frp_ddl.sql`   | Copy of `frp_ddl.sql`: users, invoice and CCPP tables for Rosario GO, Freight Processing and LATAM, attachments, view logs, and the invoice `search_vector` columns used by global search                                             |
+| `db/init/02_seed_mock.sql` | Mock rows: 3 users, 13 FP / 6 RSO / 6 LFP invoices (the last of each soft-deleted), 43 / 10 / 4 CCPP lines, 6 attachments (one soft-deleted, one on a non-FRP record), 3 download-history rows. Then fills the invoice search vectors |
+| `db/init/03_indexes.sql`   | Indexes the API relies on (CCPP by invoice, landing default sort, download history). Also a hand-off to the data team for the shared environments                                                                                     |
 
 To reset the data: `docker compose -f docker-compose.local.yml down -v`, then `up -d` again.
 
@@ -81,6 +81,8 @@ curl -s -X POST http://localhost:3000/rbac/get-users -H "$J" -H "$A" -d '{"globa
 
 Useful seed ids: invoices `a0ROS0000000000001`, `a0FRP0000000000001` (40 CCPP lines) and `a0LFP0000000000001` have attachments; `…006` (RSO/LFP) and `a0FRP0000000000013` are soft-deleted, so they return 404. Attachment `00POTH000000000001` belongs to a non-FRP record and must always return 404.
 
+`globalSearch` matches the start of words in the invoice's `search_vector`, which the data team builds from the landing columns. Every word must match, so `jubecar`, `IN-0000407181` and `2026-07` work, but a substring in the middle of a word doesn't.
+
 Landing filters are flat keys: a multi-select takes an array (`status: ["Settled"]`, a single string works too), a date range takes `<key>From` / `<key>To` as `YYYY-MM-DD` (both inclusive). An unknown key is a 422, not silently ignored. The keys per app are in Swagger and in `src/modules/<app>/<app>.fields.ts`.
 
 ## 4. Tests
@@ -110,6 +112,6 @@ To switch to S3 at delivery, set `STORAGE_DRIVER=s3` plus `STORAGE_S3_BUCKET_NAM
 
 ## Known gaps
 
-- **Rosario GO and LATAM field mappings are provisional** (taken from Figma). See [mapping-gaps.md](mapping-gaps.md).
+- **Rosario GO and LATAM field mappings are provisional** (taken from Figma). The Dec 8 mapping sheet covers them, but the code hasn't been updated to it yet. See [mapping-gaps.md](mapping-gaps.md).
 - **Auth in shared environments:** the Azure AD settings (`AZURE_AD_TENANT_ID`, `AZURE_AD_CLIENT_ID`) for Cargill's tenant aren't known yet.
 - **Production indexes / statement timeout:** owned by the data team and DevOps (`db/init/03_indexes.sql`).

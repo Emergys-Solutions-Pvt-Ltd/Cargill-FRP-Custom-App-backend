@@ -17,19 +17,15 @@ export const qualifiedTable = (schema: string, table: string): string => {
 };
 
 /**
- * `%term%` for `ILIKE … ESCAPE '\'`: the user's text matches literally, so `%`, `_` and `\` in a
- * search box don't act as wildcards.
- */
-export const containsPattern = (term: string): string =>
-  `%${term.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-
-/**
  * Free text → a `to_tsquery('simple', …)` string where every word must match the start of a word
  * in the vector: "gui pal" → `gui:* & pal:*`. Anything that isn't a letter or digit separates words,
  * as in the email part of the user search vector, so `guido.paladino@` works too.
  *
- * A phone number is one word in the vector and keeps its plus sign (`'+918986578909'`), so a run of
- * digits also matches with a leading `+`: "9189" finds +918986578909. Numbers match from the start.
+ * The 'simple' parser keeps a sign on a number: a phone stays `'+918986578909'`, and a number after
+ * a hyphen gets a minus, so `IN-0000407181` is `'in' '-0000407181'` and `2026-07-02` is
+ * `'2026' '-07' '-02'`. A run of digits therefore also matches with a leading `+` or `-`: "9189"
+ * finds +918986578909, "IN-0000407181" and "2026-07" find what they look like. Numbers match from
+ * the start.
  *
  * Words hold only letters and digits, so the user's text can't add tsquery operators.
  * Undefined when no word is left.
@@ -42,6 +38,6 @@ export const prefixTsQuery = (text: string, maxWords = 8): string | undefined =>
     .slice(0, maxWords);
   if (words.length === 0) return undefined;
   return words
-    .map((word) => (/^[0-9]+$/.test(word) ? `(${word}:* | +${word}:*)` : `${word}:*`))
+    .map((word) => (/^[0-9]+$/.test(word) ? `(${word}:* | +${word}:* | -${word}:*)` : `${word}:*`))
     .join(" & ");
 };

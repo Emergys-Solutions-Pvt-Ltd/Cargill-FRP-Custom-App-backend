@@ -1,12 +1,15 @@
 # FRP field mapping: open items
 
-For Rohan / Santosh (data) and Tanaya (frontend). Last updated Nov 27, 2026.
+For Rohan / Santosh / Anurag (data) and Tanaya (frontend). Last updated Dec 15, 2026.
 
-`FRP_Custom_APP_Screen_and_field_mapping.xlsx` maps **Freight Processing only**. Rosario GO (RSO) and
-LATAM (LFP) use a **provisional** mapping: each label on the Figma screens matched to a `frp_ddl.sql`
-column. As of Nov 27 every Figma screen has been read, so all the labels below come from the design.
-A field is still provisional when no column is named after its label. Those fields are marked
-`TODO(mapping)` in code, and Swagger shows a note on them.
+The first `FRP_Custom_APP_Screen_and_field_mapping.xlsx` (Nov 25) mapped **Freight Processing only**,
+so Rosario GO (RSO) and LATAM (LFP) use a **provisional** mapping: each label on the Figma screens
+matched to a `frp_ddl.sql` column. A field is provisional when no column is named after its label.
+Those fields are marked `TODO(mapping)` in code, and Swagger shows a note on them.
+
+The updated sheet of Dec 8 maps RSO and LFP too. The code hasn't been updated to it yet; that is the
+next change. The RSO and LFP sections below still describe what the API does today, and
+[Dec 8 sheet vs the API](#dec-8-sheet-vs-the-api) lists where the sheet differs.
 
 Fixing a field means editing one line in `src/modules/<app>/<app>.fields.ts`. SQL, validation, Swagger
 and types all follow. `npm test` fails if a column doesn't exist in `frp_ddl.sql` or its type doesn't
@@ -14,8 +17,35 @@ match.
 
 ## Needed from the data team
 
-Answers to the questions in the tables below. Mapping sheets for RSO and LATAM would still be welcome,
-but these questions are the only blockers.
+The rows marked **?** in [Dec 8 sheet vs the API](#dec-8-sheet-vs-the-api), where the sheet
+contradicts itself or looks like a typo, and Change Owner (below).
+
+## Dec 8 sheet vs the API
+
+Where the Dec 8 sheet differs from what the API returns today. The remap will follow the sheet; the
+rows marked **?** need an answer first.
+
+| App, tab    | Field                                    | API today                                      | Dec 8 sheet                                                                                                      |
+| ----------- | ---------------------------------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| RSO landing | Reception Date                           | Not returned                                   | `col_bmcrf_reception_date_time__c`                                                                               |
+| RSO landing | CUIT **?**                               | `col_bmcrf_cuit__c`                            | API name `BMCRF_CUIT__c`, but the column given is `col_bmcrf_cuit_formula__c` (the one in the RSO search vector) |
+| RSO Details | Commercial                               | `col_bmcrf_is_commercial_approval_required__c` | `col_bmcrf_logistica__c`                                                                                         |
+| RSO Details | Settlement Number                        | `col_bmcrf_settlement_number__c`               | Not in the sheet                                                                                                 |
+| RSO CCPP    | CBS Observation / CBS OBS Question **?** | `cbs_observation` / `ccpp_cbs_observation`     | The "ROS CCPP" sheet has the reverse; the "Mapping Sheet by Nikita" agrees with the API                          |
+| LFP landing | Reception Date                           | Not returned                                   | `col_bmcrf_reception_date_time__c`                                                                               |
+| LFP Details | Tax Id **?**                             | `col_bmcrf_tax_id__c`                          | API name `BMCRF_Tax_ID__c`, but the column given is `BMCRF_CUIT_Formula__c`                                      |
+| LFP Details | Application - Settlement                 | `col_bmcrf_settlement_date__c` (guess)         | `col_bmcrf_pre_settlement_number__c`                                                                             |
+| LFP Details | High Priority, Total Price               | Returned                                       | Listed, marked "missing on page"                                                                                 |
+| LFP CCPP    | Transportista                            | `col_bmcrf_transportista__c`                   | `col_bmcrf_vendor_name__c`                                                                                       |
+| LFP CCPP    | CBS Observation / CBS Obs Questions      | `cbs_observation` / `ccpp_cbs_observation`     | The reverse (both sheets agree)                                                                                  |
+| LFP CCPP    | Toneladas **?**                          | `col_bmcrf_tn_soe__c`                          | API name `BMCRF_TN_SOE__c`, column written as `col_bmcrf_km_soe__c` (typo?)                                      |
+
+The sheet confirms these guesses: RSO Details CUIT (`col_bmcrf_cuit_formula__c`) and Total Price
+(`col_bmcrf_ccpp_total__c`); LFP AB (`col_bmcrf_vendor_ab_number__c`); LFP CCPP TAX ID
+(`col_bmcrf_cuit__c`), COUNTRY BUSINESS (`col_bmcrf_country_station__c`), DESTINO
+(`col_bmcrf_destination__c`) and TARIFA DIFFERENCE (`col_bmcrf_price_difference__c`). It maps Change
+Owner to `OwnerId`, which holds a Salesforce id, so the question below about showing a name is still
+open. Freight Processing's sheets are unchanged.
 
 ## Rosario GO: `tbl_ros_invoice`, `tbl_ros_ccpp`
 
@@ -95,6 +125,20 @@ The FP CCPP table in Figma has the same 24 columns as the sheet.
   from the user's next request on every instance, because `authorize` no longer caches the role.
   The email must be the user's Entra ID sign-in email, or they can't sign in.
 
+## For the frontend: types and search changed on Dec 10
+
+The data team changed 29 columns to `TEXT` (`alter.sql`, Dec 9), and global search now uses their
+search vector.
+
+- **Number → string:** Freight Processing `firstInvoiceNumber` (landing and Details), `code`, `bp`
+  and `valor`, and LATAM `firstInvoiceNumber` (landing and Details). FP's Details `cuit` was already a
+  string.
+- **Sorting** by `firstInvoiceNumber` on FP and LATAM is now text order.
+- **`globalSearch`** matches the start of words in the invoice's `search_vector`. The data team builds
+  it from the landing columns, Invoice ID included. Every word must match: `jubecar`,
+  `IN-0000407181` and `2026-07` all work. A substring in the middle of a word doesn't: `0318` doesn't
+  find CUIT 290318024. Text with no letters or digits doesn't filter.
+
 ## For the frontend: response keys changed on Nov 27
 
 The CCPP rows of Rosario GO and LATAM now follow the Figma headers, in Figma order. Swagger schemas
@@ -120,6 +164,10 @@ Both also carry `id`. `fechaViaje` is `YYYY-MM-DD`.
   (Country Business on LATAM) and date ranges, and the frontend can use any subset.
 - **Indexes** (`db/init/03_indexes.sql`) and a `statement_timeout` for the API's database role are needed
   in the shared environments. The data team / DevOps own those.
+- **Search vectors.** The landing endpoints need `search_vector` on all three invoice tables. The
+  data team fills it once with an UPDATE, which is enough because the data is read-only. A reload of
+  an invoice table must run that UPDATE again. It is in place on the Emergys environment (Supabase);
+  please confirm for Cargill's.
 - **Download count.** `tbl_attachment` is reloaded by the migration, which could reset
   `col_download_count`. The API derives counts from `tbl_attachment_view_logs` instead. Confirm those
   log rows survive a reload.

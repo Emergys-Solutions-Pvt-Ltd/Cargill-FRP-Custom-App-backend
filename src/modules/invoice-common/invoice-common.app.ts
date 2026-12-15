@@ -11,7 +11,6 @@ import type {
 /** Body keys the list/filter-options requests use for themselves. */
 const RESERVED_REQUEST_KEYS = new Set(["page", "pageSize", "sort", "globalSearch", "filterKey"]);
 
-const SEARCHABLE_TYPES = new Set<FieldType>(["text", "integer", "bigint"]);
 const DATE_TYPES = new Set<FieldType>(["date", "timestamp"]);
 
 const fail = (code: string, message: string): never => {
@@ -58,17 +57,9 @@ export const defineInvoiceApp = (config: InvoiceAppConfig): InvoiceApp => {
   }
 
   const sortColumns = new Map<string, string>();
-  const searchColumns: string[] = [];
   for (const field of config.listFields) {
     if (field.sortable !== false && field.key !== "id") sortColumns.set(field.key, field.column);
-    if (field.searchable) {
-      if (!SEARCHABLE_TYPES.has(field.type)) {
-        fail(code, `listFields: "${field.key}" (${field.type}) can't be searchable`);
-      }
-      searchColumns.push(field.column);
-    }
   }
-  if (searchColumns.length === 0) fail(code, "no searchable landing column");
   if (!sortColumns.has(config.defaultSort.key)) {
     fail(code, `defaultSort "${config.defaultSort.key}" isn't a sortable landing column`);
   }
@@ -96,7 +87,6 @@ export const defineInvoiceApp = (config: InvoiceAppConfig): InvoiceApp => {
     ...config,
     sortColumns,
     multiFilterKeys: config.filters.filter((f) => f.mode === "multi").map((f) => f.key),
-    searchExpression: `concat_ws(' ', ${searchColumns.join(", ")})`,
   });
 };
 

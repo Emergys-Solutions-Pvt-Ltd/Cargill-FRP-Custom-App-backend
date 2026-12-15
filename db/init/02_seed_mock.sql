@@ -28,10 +28,10 @@ SELECT
   'IN-' || lpad((407180 + i)::text, 10, '0'),
   TIMESTAMP '2026-07-01 09:00' + (i || ' days')::interval,
   TIMESTAMP '2026-07-15 09:00' + (i || ' days')::interval,
-  1,
+  '1',
   (500 + i)::text,
   '290318024',
-  290318024,
+  '290318024',
   (ARRAY['FERREYRA PAULO HECTOR', 'TRANS JUBECAR 20 DE NOVIEMBRE S.R.L.', 'BIANCHI POLY ASOCIADOS S.R.L.'])[1 + i % 3],
   DATE '2026-07-01' + i,
   '15 Days',
@@ -41,7 +41,7 @@ SELECT
   i % 5 = 0,
   3601840.00 + i * 1000,
   4562873.40 + i * 1210,
-  1,
+  '1',
   2 + i % 3,
   (ARRAY['Approved', 'Pending with VIP', 'Pending for Match'])[1 + i % 3],
   (ARRAY['Settled', 'Received', 'In Progress'])[1 + i % 3],
@@ -81,12 +81,12 @@ SELECT
   'LF-' || (9000 + n),
   DATE '2026-06-20' + n,
   'CARGILL S.A.C.I. (BOLIVIA)',
-  20321746,
+  '20321746',
   'Corto',
   (ARRAY['Soja', 'Maiz', 'Trigo'])[1 + n % 3],
   'ADVINV Bolivia',
   'Linked',
-  26.86 * n,
+  (26.86 * n)::text,
   750 + n,
   36.23,
   26.31,
@@ -185,7 +185,7 @@ SELECT
   '0055000000LFPOW' || lpad(i::text, 3, '0'),
   i = 6,
   'IN-' || lpad((295360 + i)::text, 10, '0'),
-  1,
+  '1',
   (2040 + i)::text,
   '40144530014',
   (ARRAY['BIANCHI POLY ASOCIADOS S.R.L.', 'TRANSPORTES DEL SUR S.A.'])[1 + i % 2],
@@ -272,3 +272,54 @@ SET    col_download_count = l.n, col_download_timestamp = l.last_at AT TIME ZONE
 FROM  (SELECT col_attachment_id, COUNT(*) AS n, MAX(col_viewed_at) AS last_at
        FROM gold.tbl_attachment_view_logs GROUP BY col_attachment_id) l
 WHERE  a.col_id = l.col_attachment_id;
+
+-- Global search vectors for the mock invoices. 01_frp_ddl.sql fills them before any row exists;
+-- these are the data team's UPDATEs from that file, unchanged.
+UPDATE gold.tbl_frp_invoice
+SET search_vector = to_tsvector(
+    'simple',
+    concat_ws(
+        ' ',
+        col_bmcrf_reception_date_time__c::text,
+        col_bmcrf_email_reception_date__c::text,
+        col_bmcrf_1_invoice_number__c,
+        col_bmcrf_2_invoice_number__c,
+        col_bmcrf_country_stations__c,
+        col_bmcrf_vendor_name__c,
+        col_name,
+        col_bmcrf_cuit__c
+    )
+);
+
+UPDATE gold.tbl_ros_invoice
+SET search_vector = to_tsvector(
+    'simple',
+    concat_ws(
+        ' ',
+        col_bmcrf_reception_date_time__c::text,
+        col_bmcrf_email_reception_date__c::text,
+        col_bmcrf_1_invoice_number__c,
+        col_bmcrf_2_invoice_number__c,
+        col_bmcrf_country_stations__c,
+        col_bmcrf_vendor_name__c,
+        col_bmcrf_cuit_formula__c,
+        col_bmcrf_status__c,col_name
+    )
+);
+
+UPDATE gold.tbl_lfp_invoice
+SET search_vector = to_tsvector(
+    'simple',
+    concat_ws(
+        ' ',
+        col_bmcrf_email_reception_date__c::text,
+        col_bmcrf_status__c,
+        col_name,
+        col_bmcrf_reception_date_time__c::text,
+        col_bmcrf_1_invoice_number__c,
+        col_bmcrf_2_invoice_number__c,
+        col_bmcrf_tax_id__c,
+        col_bmcrf_vendor_name__c,
+        col_bmcrf_country_business__c
+    )
+);

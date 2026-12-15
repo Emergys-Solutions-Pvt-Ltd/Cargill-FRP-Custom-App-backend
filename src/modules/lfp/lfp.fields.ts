@@ -4,38 +4,23 @@ import type { FieldDef, FilterDef, ListFieldDef } from "../invoice-common/invoic
 /**
  * LATAM Freight Processing field mapping.
  *
- * TODO(mapping): PROVISIONAL. The mapping sheet covers Freight Processing only. Every field here is
- * a label read from the Figma "LATAM" screens, matched to a tbl_lfp_* column in frp_ddl.sql by name
- * and by the Freight Processing mapping. Fields that no column matches by name carry a `note`.
- * Rohan / Santosh to confirm; see docs/mapping-gaps.md.
+ * TODO(mapping): PROVISIONAL. Every field here is a label read from the Figma "LATAM" screens,
+ * matched to a tbl_lfp_* column in frp_ddl.sql by name and by the Freight Processing mapping. Fields
+ * that no column matches by name carry a `note`. The Dec 8 mapping sheet now covers LATAM and differs
+ * on a few fields; this file hasn't been updated to it yet (see docs/mapping-gaps.md).
  */
 
 /** Figma landing table: Invoice ID | Email Reception Date | Status | 1° | 2° | Country BUSINESS | Vendor Name | TAX ID. */
 export const LFP_LIST_FIELDS = [
   { key: "id", column: "col_id", type: "text", sortable: false },
-  { key: "invoiceId", column: "col_name", type: "text", searchable: true },
+  { key: "invoiceId", column: "col_name", type: "text" },
   { key: "emailReceptionDate", column: "col_bmcrf_email_reception_date__c", type: "timestamp" },
-  { key: "status", column: "col_bmcrf_status__c", type: "text", searchable: true },
-  {
-    key: "firstInvoiceNumber",
-    column: "col_bmcrf_1_invoice_number__c",
-    type: "integer",
-    searchable: true,
-  },
-  {
-    key: "secondInvoiceNumber",
-    column: "col_bmcrf_2_invoice_number__c",
-    type: "text",
-    searchable: true,
-  },
-  {
-    key: "countryBusiness",
-    column: "col_bmcrf_country_business__c",
-    type: "text",
-    searchable: true,
-  },
-  { key: "vendorName", column: "col_bmcrf_vendor_name__c", type: "text", searchable: true },
-  { key: "taxId", column: "col_bmcrf_tax_id__c", type: "text", searchable: true },
+  { key: "status", column: "col_bmcrf_status__c", type: "text" },
+  { key: "firstInvoiceNumber", column: "col_bmcrf_1_invoice_number__c", type: "text" },
+  { key: "secondInvoiceNumber", column: "col_bmcrf_2_invoice_number__c", type: "text" },
+  { key: "countryBusiness", column: "col_bmcrf_country_business__c", type: "text" },
+  { key: "vendorName", column: "col_bmcrf_vendor_name__c", type: "text" },
+  { key: "taxId", column: "col_bmcrf_tax_id__c", type: "text" },
 ] as const satisfies readonly ListFieldDef[];
 
 /** Filter panel. Figma designs only Status; the others are optional for the frontend. */
@@ -67,7 +52,7 @@ const PROVISIONAL = "Provisional mapping from the Figma label";
 export const LFP_DETAIL_FIELDS = [
   { key: "id", column: "col_id", type: "text" },
   { key: "invoiceId", column: "col_name", type: "text" },
-  { key: "firstInvoiceNumber", column: "col_bmcrf_1_invoice_number__c", type: "integer" },
+  { key: "firstInvoiceNumber", column: "col_bmcrf_1_invoice_number__c", type: "text" },
   { key: "secondInvoiceNumber", column: "col_bmcrf_2_invoice_number__c", type: "text" },
   { key: "taxId", column: "col_bmcrf_tax_id__c", type: "text" },
   { key: "vendorLegalName", column: "col_bmcrf_vendor_name__c", type: "text" },

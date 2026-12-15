@@ -30,12 +30,13 @@ export interface FieldDef<K extends string = string> {
   readonly note?: string;
 }
 
-/** A landing-page column. */
+/**
+ * A landing-page column. Global search doesn't use this list: it matches the table's search vector,
+ * which the data team builds from the landing columns (see SEARCH_VECTOR in invoice-common.sql.ts).
+ */
 export interface ListFieldDef<K extends string = string> extends FieldDef<K> {
   /** Default true. Figma shows a sort icon on every landing column. */
   readonly sortable?: boolean;
-  /** Part of the global search. Only `text`, `integer` and `bigint` columns may be searchable. */
-  readonly searchable?: boolean;
 }
 
 /**
@@ -98,8 +99,6 @@ export interface InvoiceApp extends InvoiceAppConfig {
   /** Sortable landing key → column. */
   readonly sortColumns: ReadonlyMap<string, string>;
   readonly multiFilterKeys: readonly string[];
-  /** `concat_ws(' ', …)` over the searchable landing columns. */
-  readonly searchExpression: string;
 }
 
 // ─── Typed rows derived from field lists ───────────────────────────────────────

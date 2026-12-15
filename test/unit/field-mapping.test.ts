@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { FP_APP } from "../../src/modules/fp/fp.fields.js";
+import { SEARCH_VECTOR } from "../../src/modules/invoice-common/invoice-common.sql.js";
 import type {
   FieldType,
   InvoiceApp,
@@ -82,6 +83,12 @@ for (const app of [RSO_APP, FP_APP, LFP_APP] as InvoiceApp[]) {
     });
     it("CCPP tab", () => {
       for (const f of app.ccppFields) expectColumn(ccpp, f.column, f.type, `ccpp.${f.key}`);
+    });
+    it("global search vector", () => {
+      const added = new RegExp(
+        `ALTER TABLE gold\\.${invoice}\\s+ADD COLUMN ${SEARCH_VECTOR} tsvector;`,
+      ).test(DDL);
+      assert.ok(added, `frp_ddl.sql doesn't add ${invoice}.${SEARCH_VECTOR}`);
     });
     it("email columns", () => {
       for (const [key, column] of Object.entries(app.email)) {

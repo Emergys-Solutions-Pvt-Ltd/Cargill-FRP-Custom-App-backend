@@ -1,4 +1,5 @@
 import { filterRequestKeys } from "./invoice-common.app.js";
+import { SEARCH_VECTOR } from "./invoice-common.sql.js";
 import type { FieldDef, FieldType, InvoiceApp } from "./invoice-common.types.js";
 
 /**
@@ -60,10 +61,11 @@ const filterProperties = (app: InvoiceApp): Record<string, JsonSchema> => {
 const globalSearchSchema = (app: InvoiceApp): JsonSchema => ({
   type: "string",
   maxLength: 200,
-  description: `Case-insensitive "contains" match across the landing columns: ${app.listFields
-    .filter((f) => f.searchable)
-    .map((f) => f.key)
-    .join(", ")}`,
+  description:
+    `Every word must match the start of a word in gold.${app.tables.invoice}.${SEARCH_VECTOR}, ` +
+    "which the data team builds from the landing columns. Case-insensitive; numbers match from " +
+    'their first digit. E.g. "jubecar", "IN-0000407181", "2026-07". Text with no letters or digits ' +
+    "doesn't filter.",
 });
 
 export const invoiceAppSchemas = (app: InvoiceApp): Record<string, JsonSchema> => {

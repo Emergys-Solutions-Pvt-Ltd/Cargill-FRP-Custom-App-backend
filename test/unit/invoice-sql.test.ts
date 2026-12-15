@@ -15,7 +15,7 @@ import {
   selectList,
 } from "../../src/modules/invoice-common/invoice-common.sql.js";
 import type { InvoiceAppConfig } from "../../src/modules/invoice-common/invoice-common.types.js";
-import { containsPattern, prefixTsQuery } from "../../src/utils/sql.js";
+import { prefixTsQuery } from "../../src/utils/sql.js";
 
 const query = (body: Record<string, unknown>) => toInvoiceQuery(FP_APP, body);
 
@@ -27,7 +27,7 @@ const baseConfig: InvoiceAppConfig = {
   tables: { invoice: "tbl_tst_invoice", ccpp: "tbl_tst_ccpp" },
   listFields: [
     { key: "id", column: "col_id", type: "text" },
-    { key: "invoiceId", column: "col_name", type: "text", searchable: true },
+    { key: "invoiceId", column: "col_name", type: "text" },
     { key: "receivedAt", column: "col_received", type: "timestamp" },
   ],
   defaultSort: { key: "receivedAt", dir: "desc" },
@@ -46,7 +46,6 @@ describe("defineInvoiceApp", () => {
     const app = defineInvoiceApp(baseConfig);
     assert.deepEqual([...app.sortColumns.keys()], ["invoiceId", "receivedAt"]);
     assert.deepEqual(app.multiFilterKeys, ["status"]);
-    assert.equal(app.searchExpression, "concat_ws(' ', col_name)");
   });
 
   const rejects: [string, Partial<InvoiceAppConfig>, RegExp][] = [
@@ -101,17 +100,6 @@ describe("defineInvoiceApp", () => {
       /reserved or duplicated/,
     ],
     [
-      "a searchable boolean",
-      {
-        listFields: [
-          { key: "id", column: "col_id", type: "text" },
-          { key: "flag", column: "col_flag", type: "boolean", searchable: true },
-          { key: "receivedAt", column: "col_received", type: "timestamp" },
-        ],
-      },
-      /can't be searchable/,
-    ],
-    [
       "a default sort on an unknown key",
       { defaultSort: { key: "nope", dir: "asc" } },
       /defaultSort/,
@@ -137,12 +125,6 @@ describe("selectList", () => {
   });
 });
 
-describe("containsPattern", () => {
-  it("escapes LIKE wildcards and backslashes", () => {
-    assert.equal(containsPattern("50%_off\\x"), "%50\\%\\_off\\\\x%");
-  });
-});
-
 describe("prefixTsQuery", () => {
   it("requires every word as a prefix", () => {
     assert.equal(prefixTsQuery("  Gui PAL "), "gui:* & pal:*");
@@ -151,9 +133,17 @@ describe("prefixTsQuery", () => {
     assert.equal(prefixTsQuery("guido_paladino@cargill"), "guido:* & paladino:* & cargill:*");
     assert.equal(prefixTsQuery("José Núñez"), "josé:* & núñez:*");
   });
-  it("matches a run of digits with or without the phone's plus sign", () => {
-    assert.equal(prefixTsQuery("+9189"), "(9189:* | +9189:*)");
-    assert.equal(prefixTsQuery("cargill 91"), "cargill:* & (91:* | +91:*)");
+  it("matches a run of digits with or without the sign the parser keeps", () => {
+    assert.equal(prefixTsQuery("+9189"), "(9189:* | +9189:* | -9189:*)");
+    assert.equal(prefixTsQuery("cargill 91"), "cargill:* & (91:* | +91:* | -91:*)");
+  });
+  it("matches an invoice id and a date as the vector stores them", () => {
+    // to_tsvector('simple', 'IN-0000407181 2026-07-02') = 'in' '-0000407181' '2026' '-07' '-02'
+    assert.equal(
+      prefixTsQuery("IN-0000407181"),
+      "in:* & (0000407181:* | +0000407181:* | -0000407181:*)",
+    );
+    assert.equal(prefixTsQuery("2026-07"), "(2026:* | +2026:* | -2026:*) & (07:* | +07:* | -07:*)");
   });
   it("never passes tsquery operators through", () => {
     assert.equal(prefixTsQuery("a & !b | (c) <-> d:* 'e'"), "a:* & b:* & c:* & d:* & e:*");
@@ -184,13 +174,24 @@ describe("invoiceWhere", () => {
         invoiceDateTo: "2026-07-31",
       }),
     );
-    assert.match(sql, /concat_ws\(' ', .+\) ILIKE \$1 ESCAPE '\\'/);
+    assert.match(sql, /search_vector @@ to_tsquery\('simple', \$1\)/);
     assert.match(sql, /col_bmcrf_status__c = ANY\(\$2::text\[\]\)/);
     assert.match(sql, /col_bmcrf_invoice_date__c >= \$3::date/);
     // `to` is inclusive: everything before the next day.
     assert.match(sql, /col_bmcrf_invoice_date__c < \$4::date \+ 1/);
-    assert.deepEqual(params, ["%o'brien\\%%", ["Settled", "Received"], "2026-07-01", "2026-07-31"]);
+    assert.deepEqual(params, [
+      "o:* & brien:*",
+      ["Settled", "Received"],
+      "2026-07-01",
+      "2026-07-31",
+    ]);
     assert.doesNotMatch(sql, /brien|Settled|2026/);
+  });
+
+  it("doesn't search on text with no letters or digits", () => {
+    const { sql, params } = invoiceWhere(FP_APP, query({ globalSearch: " %_-@ " }));
+    assert.equal(sql, "WHERE col_isdeleted IS NOT TRUE");
+    assert.deepEqual(params, []);
   });
 
   it("ignores empty multi-selects and unknown body keys", () => {

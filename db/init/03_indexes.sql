@@ -23,11 +23,4 @@ CREATE INDEX IF NOT EXISTS idx_attachment_view_logs_attachment ON gold.tbl_attac
 -- Attachment lookup by id (tbl_attachment has no primary key).
 CREATE INDEX IF NOT EXISTS idx_attachment_id ON gold.tbl_attachment (col_id);
 
--- Later, if global search gets slow on real volumes: a trigram index on the same expression the API
--- searches (see searchExpression in src/modules/invoice-common/invoice-common.app.ts), e.g.
---   CREATE EXTENSION IF NOT EXISTS pg_trgm;
---   CREATE INDEX idx_frp_invoice_search ON gold.tbl_frp_invoice USING gin (
---     concat_ws(' ', col_name, col_bmcrf_1_invoice_number__c, col_bmcrf_2_invoice_number__c,
---               col_bmcrf_country_stations__c, col_bmcrf_vendor_name__c, col_bmcrf_cuit__c,
---               col_bmcrf_status__c) gin_trgm_ops);
--- concat_ws isn't IMMUTABLE for non-text arguments, so this needs an immutable wrapper function.
+-- Global search uses the GIN index on search_vector that 01_frp_ddl.sql (the data team's DDL) creates.
