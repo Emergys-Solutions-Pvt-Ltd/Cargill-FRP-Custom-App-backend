@@ -1,6 +1,6 @@
 import { Router } from "express";
 
-import healthRoutes from "../modules/health/health.routes.js";
+import healthRoutes, { readinessRoutes } from "../modules/health/health.routes.js";
 import authRoutes from "../modules/auth/auth.routes.js";
 import rbacRoutes from "../modules/rbac/rbac.routes.js";
 import rsoRoutes from "../modules/rso/rso.routes.js";
@@ -13,6 +13,7 @@ import { LOCAL_FILES_PATH } from "../utils/storage/local.storage.js";
 const router: Router = Router();
 
 router.use("/health", healthRoutes);
+router.use("/api/health", readinessRoutes);
 router.use("/auth", authRoutes);
 router.use("/rbac", rbacRoutes);
 router.use("/rso", rsoRoutes);

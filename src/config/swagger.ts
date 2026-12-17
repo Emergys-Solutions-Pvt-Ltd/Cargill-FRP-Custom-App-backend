@@ -191,6 +191,48 @@ const sharedSchemas = {
       appType: { type: "string", example: "FRP" },
     },
   },
+  HealthCheck: {
+    type: "object",
+    properties: {
+      status: { type: "string", enum: ["UP", "DOWN"] },
+      latencyMs: { type: "integer", description: "How long the check took" },
+    },
+  },
+  HealthResponse: {
+    type: "object",
+    properties: {
+      success: { type: "boolean" },
+      message: { type: "string" },
+      data: {
+        type: "object",
+        properties: {
+          status: { type: "string", enum: ["UP", "DEGRADED"] },
+          timestamp: { type: "string", format: "date-time" },
+          uptimeSeconds: { type: "integer" },
+          checks: {
+            type: "object",
+            properties: {
+              database: { $ref: "#/components/schemas/HealthCheck" },
+              tables: { $ref: "#/components/schemas/HealthCheck" },
+              storage: {
+                allOf: [
+                  { $ref: "#/components/schemas/HealthCheck" },
+                  {
+                    type: "object",
+                    properties: { driver: { type: "string", enum: ["local", "s3"] } },
+                  },
+                ],
+              },
+              auth: {
+                type: "object",
+                properties: { status: { type: "string", enum: ["UP", "DOWN"] } },
+              },
+            },
+          },
+        },
+      },
+    },
+  },
   AppUser: {
     type: "object",
     properties: {

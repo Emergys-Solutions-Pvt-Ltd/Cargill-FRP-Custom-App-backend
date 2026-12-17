@@ -7,6 +7,11 @@ export const MESSAGES = {
     statusFlag: true,
     messageText: "server running successful !",
   },
+  healthDegraded: {
+    statusCode: 503,
+    statusFlag: false,
+    messageText: "Service is degraded: one or more health checks failed.",
+  },
   internalServerError: {
     statusFlag: false,
     statusCode: 500,

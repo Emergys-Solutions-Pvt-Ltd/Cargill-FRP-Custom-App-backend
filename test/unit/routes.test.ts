@@ -6,6 +6,7 @@ import { MESSAGES } from "../../src/constants/message.constants.js";
 import attachmentsRoutes from "../../src/modules/attachments/attachments.routes.js";
 import authRoutes from "../../src/modules/auth/auth.routes.js";
 import fpRoutes from "../../src/modules/fp/fp.routes.js";
+import healthRoutes, { readinessRoutes } from "../../src/modules/health/health.routes.js";
 import lfpRoutes from "../../src/modules/lfp/lfp.routes.js";
 import rbacRoutes from "../../src/modules/rbac/rbac.routes.js";
 import rsoRoutes from "../../src/modules/rso/rso.routes.js";
@@ -42,6 +43,8 @@ const MOUNTED: Record<string, Router> = {
   "/attachments": attachmentsRoutes,
   "/rbac": rbacRoutes,
   "/auth": authRoutes,
+  "/health": healthRoutes,
+  "/api/health": readinessRoutes,
 };
 
 describe("API surface", () => {
@@ -66,6 +69,11 @@ describe("API surface", () => {
       "POST /get-users",
     ]);
   });
+
+  it("health exposes a single GET probe per mount", () => {
+    assert.deepEqual(endpoints(healthRoutes), ["GET /"]);
+    assert.deepEqual(endpoints(readinessRoutes), ["GET /"]);
+  });
 });
 
 describe("Swagger", () => {
@@ -78,9 +86,10 @@ describe("Swagger", () => {
     for (const [prefix, router] of Object.entries(MOUNTED)) {
       for (const endpoint of endpoints(router)) {
         const [method, path] = endpoint.split(" ") as [string, string];
+        const fullPath = path === "/" ? prefix : `${prefix}${path}`;
         assert.ok(
-          spec.paths[`${prefix}${path}`]?.[method.toLowerCase()],
-          `${method} ${prefix}${path} has no @swagger block`,
+          spec.paths[fullPath]?.[method.toLowerCase()],
+          `${method} ${fullPath} has no @swagger block`,
         );
       }
     }

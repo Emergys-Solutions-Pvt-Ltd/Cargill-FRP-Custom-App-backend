@@ -1,3 +1,4 @@
+import { access, constants } from "node:fs/promises";
 import { getConfig } from "../../config/env.config.js";
 import { getContentTypeFromExtension } from "../s3Utils.js";
 import { signLocalFileLink } from "./local-file-link.js";
@@ -28,4 +29,5 @@ export const createLocalStorage = (): FileStorage => ({
       expiresAt: new Date(expires * 1000).toISOString(),
     });
   },
+  ping: () => access(getConfig().localStorageDir, constants.R_OK),
 });
