@@ -2,11 +2,25 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   checkHealthService,
+  checkLivenessService,
   checkReadinessService,
   isAuthConfigured,
   requiredTables,
 } from "../../src/modules/health/health.service.js";
 import type { HealthDeps } from "../../src/modules/health/health.types.js";
+
+/**
+ * /health/live is infra's container probe: it must answer while the DB or S3 is down, or the
+ * platform would restart healthy containers for a problem a restart can't fix.
+ */
+describe("checkLivenessService", () => {
+  it("reports ok with the process uptime", () => {
+    const live = checkLivenessService();
+
+    assert.equal(live.status, "ok");
+    assert.ok(Number.isInteger(live.uptimeSeconds) && live.uptimeSeconds >= 0);
+  });
+});
 
 /**
  * /api/health pings the database so a load balancer (or a person in the Cargill env, where the DB

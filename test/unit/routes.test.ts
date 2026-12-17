@@ -70,8 +70,8 @@ describe("API surface", () => {
     ]);
   });
 
-  it("health exposes a single GET probe per mount", () => {
-    assert.deepEqual(endpoints(healthRoutes), ["GET /"]);
+  it("health exposes only GET probes: full check, liveness and DB readiness", () => {
+    assert.deepEqual(endpoints(healthRoutes), ["GET /", "GET /live"]);
     assert.deepEqual(endpoints(readinessRoutes), ["GET /"]);
   });
 });

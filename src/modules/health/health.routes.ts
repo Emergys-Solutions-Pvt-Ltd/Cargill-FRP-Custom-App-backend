@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { getHealth, getReadiness } from "./health.controller.js";
+import { getHealth, getLiveness, getReadiness } from "./health.controller.js";
 
 const router: Router = Router();
 
@@ -19,7 +19,8 @@ const router: Router = Router();
  *       bucket, which needs s3:ListBucket) and
  *       `auth` (AZURE_AD_TENANT_ID and AZURE_AD_CLIENT_ID are set; no call to Azure).
  *       200 when all are UP, 503 when any is DOWN. Why a check failed goes to the server log, not
- *       the response.
+ *       the response. For a container or load balancer liveness probe, use `/health/live`
+ *       instead: a restart can't fix the database or S3.
  *     security: []
  *     responses:
  *       200:
@@ -61,6 +62,36 @@ const router: Router = Router();
  */
 router.get("/", getHealth);
 
+/**
+ * @swagger
+ * /health/live:
+ *   get:
+ *     tags:
+ *       - Health
+ *     summary: Liveness probe (process only)
+ *     description: >-
+ *       200 whenever the Node process can answer a request. Checks nothing else, so the database,
+ *       S3 or Azure AD being down doesn't make the platform restart the container. Point the
+ *       container or load balancer health check here; use `/health` to see whether the app's
+ *       dependencies are working.
+ *     security: []
+ *     responses:
+ *       200:
+ *         description: The process is running
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 status:
+ *                   type: string
+ *                   example: ok
+ *                 uptimeSeconds:
+ *                   type: integer
+ *                   example: 3600
+ */
+router.get("/live", getLiveness);
+
 export const readinessRoutes: Router = Router();
 
 /**
@@ -73,7 +104,8 @@ export const readinessRoutes: Router = Router();
  *     description: >-
  *       Runs `SELECT 1` against PostgreSQL. 200 when it answers, 503 when it doesn't (the reason
  *       is written to the server log, not the response). The body is plain JSON, without the
- *       usual `success`/`message` envelope.
+ *       usual `success`/`message` envelope. Not for a container liveness probe: use
+ *       `/health/live`.
  *     security: []
  *     responses:
  *       200:

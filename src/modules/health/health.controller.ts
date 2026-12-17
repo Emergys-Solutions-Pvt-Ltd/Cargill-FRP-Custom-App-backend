@@ -1,4 +1,8 @@
-import { checkHealthService, checkReadinessService } from "./health.service.js";
+import {
+  checkHealthService,
+  checkLivenessService,
+  checkReadinessService,
+} from "./health.service.js";
 import { MESSAGES } from "../../constants/message.constants.js";
 import asyncWrapper from "../../utils/asyncWrapper.js";
 
@@ -8,6 +12,9 @@ export const getHealth = asyncWrapper(async (_req, res) => {
   const message = health.status === "UP" ? MESSAGES.healthCheck : MESSAGES.healthDegraded;
   return res.sendResponse(message, health);
 });
+
+/** Always 200 while the process can answer. Plain body, like /api/health. */
+export const getLiveness = asyncWrapper((_req, res) => res.json(checkLivenessService()));
 
 /** Plain body (no sendResponse envelope): probes read the status code, people read the body. */
 export const getReadiness = asyncWrapper(async (_req, res) => {

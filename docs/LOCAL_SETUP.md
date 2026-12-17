@@ -34,7 +34,10 @@ npm install
 npm run dev
 ```
 
-- Health check: `http://localhost:3000/health`
+- Health checks (no sign-in needed):
+  - `http://localhost:3000/health`: database, tables, file storage and Azure AD config; 503 if any is down
+  - `http://localhost:3000/health/live`: process only, always 200 while it runs (the container probe)
+  - `http://localhost:3000/api/health`: database only
 - Swagger UI: `http://localhost:3000/api-docs` (raw spec: `/api-docs.json`, or `npm run openapi:export` to write `openapi.json`)
 
 ### Signing in locally (dev bypass)

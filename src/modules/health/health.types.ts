@@ -26,6 +26,12 @@ export interface HealthInfo {
   };
 }
 
+/** Body of GET /health/live: the process answers. Nothing else is checked. */
+export interface LivenessInfo {
+  status: "ok";
+  uptimeSeconds: number;
+}
+
 /** Body of GET /api/health: the app is up; `database` says whether PostgreSQL answers. */
 export type ReadinessInfo =
   { status: "ok"; database: "up" } | { status: "degraded"; database: "down" };

@@ -17,9 +17,16 @@ import type {
   CheckStatus,
   HealthDeps,
   HealthInfo,
+  LivenessInfo,
   Queryable,
   ReadinessInfo,
 } from "./health.types.js";
+
+/** For infra's container probe: answers as long as the process does, whatever the DB or S3 says. */
+export const checkLivenessService = (): LivenessInfo => ({
+  status: "ok",
+  uptimeSeconds: Math.round(process.uptime()),
+});
 
 /** Below the DB pool's 10 s connection timeout, so /health answers before a probe gives up. */
 const HEALTH_CHECK_TIMEOUT_MS = 5_000;
