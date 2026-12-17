@@ -60,6 +60,24 @@ describe("env config", () => {
     assert.equal(validateEnv({ ...db, STORAGE_S3_BUCKET_NAME: "" }).storageDriver, "local");
   });
 
+  it("strips trailing slashes from CORS_ORIGINS", () => {
+    const config = validateEnv({
+      ...db,
+      CORS_ORIGINS: "https://freightprocessing.dev.cglcloud.in/, http://localhost:5173//",
+    });
+    assert.deepEqual(config.corsOrigins, [
+      "https://freightprocessing.dev.cglcloud.in",
+      "http://localhost:5173",
+    ]);
+  });
+
+  it("allows any origin in production when CORS_ORIGINS is unset, blank or *", () => {
+    for (const CORS_ORIGINS of [undefined, "", " , ", "*", "/"]) {
+      const config = validateEnv({ ...db, NODE_ENV: "production", CORS_ORIGINS });
+      assert.equal(config.corsOrigins, true, `CORS_ORIGINS=${String(CORS_ORIGINS)}`);
+    }
+  });
+
   it("keeps an explicit STORAGE_DRIVER=local even with a bucket configured", () => {
     assert.equal(
       validateEnv({ ...db, ...infraBucket, STORAGE_DRIVER: "local" }).storageDriver,

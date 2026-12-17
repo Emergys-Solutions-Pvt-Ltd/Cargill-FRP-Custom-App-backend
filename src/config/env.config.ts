@@ -44,8 +44,8 @@ export interface AppConfig {
   readonly mlopsawsRoleArn: string | undefined;
   readonly awsBucketName: string | undefined;
   /**
-   * CORS_ORIGINS (comma-separated). `true` reflects any origin and is only used in development/test
-   * when the variable is unset; production refuses to start without it.
+   * CORS_ORIGINS (comma-separated, trailing slashes ignored). `true` when unset, empty or "*":
+   * any origin is allowed, and app.ts logs a warning outside development/test.
    */
   readonly corsOrigins: readonly string[] | true;
   /** TRUST_PROXY: number of reverse-proxy hops in front of the API (0 = none). Needed for client IPs. */
@@ -74,8 +74,8 @@ const REQUIRED_ENV = ["DB_HOST", "DB_PORT", "DB_USERNAME", "DB_PASSWORD", "DB_NA
 
 type RequiredEnvKey = (typeof REQUIRED_ENV)[number];
 
-/** Environments where CORS may fall back to "any origin" when CORS_ORIGINS is unset. */
-const LOCAL_ENVS = new Set(["development", "test"]);
+/** Environments where allowing any origin (CORS_ORIGINS unset) is expected, so not worth a warning. */
+export const LOCAL_ENVS: ReadonlySet<string> = new Set(["development", "test"]);
 
 /** Positive integer from an env value, or the fallback when unset/invalid. */
 const parsePositiveInt = (value: string | undefined, fallback: number): number => {
@@ -150,10 +150,11 @@ export const validateEnv = (source: NodeJS.ProcessEnv = process.env): AppConfig 
     throw new Error("AUTH_DEV_BYPASS=true is only allowed with NODE_ENV=development");
   }
 
-  const corsList = parseList(env.CORS_ORIGINS);
-  if (!corsList && !LOCAL_ENVS.has(nodeEnv ?? "")) {
-    throw new Error("CORS_ORIGINS must be set outside development and test");
-  }
+  // Browsers send Origin without a trailing slash, and cors matches it exactly.
+  const corsList = parseList(env.CORS_ORIGINS)
+    ?.map((origin) => origin.replace(/\/+$/, ""))
+    .filter((origin) => origin && origin !== "*");
+  const corsOrigins = corsList?.length ? corsList : undefined;
 
   const trustProxy = Number(env.TRUST_PROXY ?? 0);
   if (!Number.isInteger(trustProxy) || trustProxy < 0) {
@@ -172,7 +173,7 @@ export const validateEnv = (source: NodeJS.ProcessEnv = process.env): AppConfig 
     awsRegion: bucketRegion,
     mlopsawsRoleArn: env.STORAGE_S3_BUCKET_ARN,
     awsBucketName: bucketName,
-    corsOrigins: corsList ? Object.freeze(corsList) : true,
+    corsOrigins: corsOrigins ? Object.freeze(corsOrigins) : true,
     trustProxy,
     rateLimit: Object.freeze({
       windowMs: parsePositiveInt(env.RATE_LIMIT_WINDOW_MS, 60_000),

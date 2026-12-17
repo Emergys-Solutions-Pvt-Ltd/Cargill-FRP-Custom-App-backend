@@ -13,10 +13,14 @@ import { responseHelper } from "./middlewares/responseHelper.js";
 import logger from "./utils/logger.js";
 import { MESSAGES } from "./constants/message.constants.js";
 import { swaggerSpec } from "./config/swagger.js";
-import { getConfig } from "./config/env.config.js";
+import { getConfig, LOCAL_ENVS } from "./config/env.config.js";
 
 const config = getConfig();
 const app: Express = express();
+
+if (config.corsOrigins === true && !LOCAL_ENVS.has(config.env?.trim().toLowerCase() ?? "")) {
+  logger.warn("CORS_ORIGINS is not set: allowing requests from any origin");
+}
 
 // Client IPs (rate limiting, logs) come from X-Forwarded-For only for the configured proxy hops.
 app.set("trust proxy", config.trustProxy);
