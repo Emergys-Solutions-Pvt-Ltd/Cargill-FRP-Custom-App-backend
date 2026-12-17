@@ -108,7 +108,7 @@ Files are read through `src/utils/storage`, which has two drivers chosen by `STO
 
 The mock files for the seed attachments are under `storage/attachments/{frp,rso,lfp}/<invoice id>/`. To add one, put the file at `storage/attachments/<col_s3relativepath>`.
 
-To switch to S3 at delivery, set `STORAGE_DRIVER=s3` plus `STORAGE_S3_BUCKET_NAME` and `STORAGE_S3_BUCKET_REGION`; the API refuses to start if either is missing. Upload the files to the bucket with the same keys. No code changes. `GET /local-files` then returns 404.
+To switch to S3 at delivery, set `STORAGE_S3_BUCKET_NAME` and `STORAGE_S3_BUCKET_REGION`. In Cargill's environments, infra injects `BUCKET_FPBUCKET_NAME` and `BUCKET_FPBUCKET_REGION` instead, and the API reads those when the first pair is unset. With a bucket configured and `STORAGE_DRIVER` unset, the API uses S3; `STORAGE_DRIVER=s3` without a bucket name and region refuses to start. AWS credentials come from the runtime (for example its IAM role), never from config. Upload the files to the bucket with the same keys. No code changes. `GET /local-files` then returns 404.
 
 ## Known gaps
 

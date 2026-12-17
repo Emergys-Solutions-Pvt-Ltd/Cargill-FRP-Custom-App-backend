@@ -32,9 +32,9 @@ export interface AppConfig {
   readonly port: number;
   readonly env: string | undefined;
   readonly db: DbConfig;
-  /** Schema holding the users table (tbl_app_user). FRP keeps it in gold. */
+  /** RBAC_SCHEMA (default "gold"): schema holding the users table (tbl_app_user). */
   readonly rbacSchema: string;
-  /** Returned to the frontend by /auth/verify-access (e.g. "FRP"). */
+  /** APP_TYPE (default "FRP"): returned to the frontend by /auth/verify-access. */
   readonly appType: string;
   /** Schema holding the FRP gold tables (tbl_frp_*, tbl_ros_*, tbl_lfp_*, tbl_attachment). */
   readonly goldSchema: string;
@@ -58,7 +58,7 @@ export interface AppConfig {
    * Local development only — the API refuses to start with it unless NODE_ENV=development.
    */
   readonly authDevBypass: boolean;
-  /** STORAGE_DRIVER: "local" (default) or "s3". */
+  /** STORAGE_DRIVER: "local" or "s3". Unset: "s3" when a bucket is configured, else "local". */
   readonly storageDriver: StorageDriver;
   /** LOCAL_STORAGE_DIR: root folder for the local driver. Attachment keys are paths under it. */
   readonly localStorageDir: string;
@@ -70,15 +70,7 @@ export interface AppConfig {
   readonly fileUrlTtlSeconds: number;
 }
 
-const REQUIRED_ENV = [
-  "DB_HOST",
-  "DB_PORT",
-  "DB_USERNAME",
-  "DB_PASSWORD",
-  "DB_NAME",
-  "RBAC_SCHEMA",
-  "APP_TYPE",
-] as const;
+const REQUIRED_ENV = ["DB_HOST", "DB_PORT", "DB_USERNAME", "DB_PASSWORD", "DB_NAME"] as const;
 
 type RequiredEnvKey = (typeof REQUIRED_ENV)[number];
 
@@ -101,23 +93,28 @@ const parseList = (value: string | undefined): string[] | undefined => {
   return list && list.length > 0 ? list : undefined;
 };
 
-const parseStorageDriver = (value: string | undefined): StorageDriver => {
-  const driver = (value ?? "local").trim().toLowerCase();
+/** First non-blank value among `names`, in order. */
+const firstSet = (source: NodeJS.ProcessEnv, ...names: string[]): string | undefined =>
+  names.map((name) => source[name]?.trim()).find(Boolean);
+
+const parseStorageDriver = (value: string): StorageDriver => {
+  const driver = value.trim().toLowerCase();
   if (driver !== "local" && driver !== "s3") {
-    throw new Error(`STORAGE_DRIVER must be "local" or "s3", got "${value ?? ""}"`);
+    throw new Error(`STORAGE_DRIVER must be "local" or "s3", got "${value}"`);
   }
   return driver;
 };
 
-const validateEnv = (): AppConfig => {
-  const missing = REQUIRED_ENV.filter((field) => !process.env[field]);
+/** Validates `source` (process.env by default) into the app config. Exported for tests. */
+export const validateEnv = (source: NodeJS.ProcessEnv = process.env): AppConfig => {
+  const missing = REQUIRED_ENV.filter((field) => !source[field]);
 
   if (missing.length > 0) {
     throw new Error(`Missing required environment variables: ${missing.join(", ")}`);
   }
 
   // Safe after the check above.
-  const env = process.env as Record<RequiredEnvKey, string> & NodeJS.ProcessEnv;
+  const env = source as Record<RequiredEnvKey, string> & NodeJS.ProcessEnv;
 
   const db: DbConfig = Object.freeze({
     host: env.DB_HOST,
@@ -134,11 +131,17 @@ const validateEnv = (): AppConfig => {
 
   const port = Number(env.PORT) || 3000;
   const nodeEnv = env.NODE_ENV?.trim().toLowerCase();
-  const storageDriver = parseStorageDriver(env.STORAGE_DRIVER);
+  // Cargill's deployment injects the bucket only under infra's names (BUCKET_FPBUCKET_*).
+  const bucketName = firstSet(env, "STORAGE_S3_BUCKET_NAME", "BUCKET_FPBUCKET_NAME");
+  const bucketRegion = firstSet(env, "STORAGE_S3_BUCKET_REGION", "BUCKET_FPBUCKET_REGION");
+  const storageDriver = parseStorageDriver(
+    env.STORAGE_DRIVER?.trim() || (bucketName ? "s3" : "local"),
+  );
 
-  if (storageDriver === "s3" && (!env.STORAGE_S3_BUCKET_NAME || !env.STORAGE_S3_BUCKET_REGION)) {
+  if (storageDriver === "s3" && (!bucketName || !bucketRegion)) {
     throw new Error(
-      "STORAGE_DRIVER=s3 needs STORAGE_S3_BUCKET_NAME and STORAGE_S3_BUCKET_REGION to be set",
+      "STORAGE_DRIVER=s3 needs a bucket name and region " +
+        "(STORAGE_S3_BUCKET_NAME/REGION or BUCKET_FPBUCKET_NAME/REGION)",
     );
   }
 
@@ -161,14 +164,14 @@ const validateEnv = (): AppConfig => {
     port,
     env: env.NODE_ENV,
     db,
-    rbacSchema: env.RBAC_SCHEMA,
-    appType: env.APP_TYPE,
+    rbacSchema: env.RBAC_SCHEMA?.trim() || "gold",
+    appType: env.APP_TYPE?.trim() || "FRP",
     goldSchema: env.GOLD_SCHEMA?.trim() || "gold",
     tenantId: env.AZURE_AD_TENANT_ID,
     clientId: env.AZURE_AD_CLIENT_ID,
-    awsRegion: env.STORAGE_S3_BUCKET_REGION,
+    awsRegion: bucketRegion,
     mlopsawsRoleArn: env.STORAGE_S3_BUCKET_ARN,
-    awsBucketName: env.STORAGE_S3_BUCKET_NAME,
+    awsBucketName: bucketName,
     corsOrigins: corsList ? Object.freeze(corsList) : true,
     trustProxy,
     rateLimit: Object.freeze({
