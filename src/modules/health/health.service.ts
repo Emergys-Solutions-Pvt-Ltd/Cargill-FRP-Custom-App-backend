@@ -22,13 +22,13 @@ import type {
   ReadinessInfo,
 } from "./health.types.js";
 
-/** For infra's container probe: answers as long as the process does, whatever the DB or S3 says. */
+/** For Captain's container probe (GET /health): answers as long as the process does, whatever the DB or S3 says. */
 export const checkLivenessService = (): LivenessInfo => ({
   status: "ok",
   uptimeSeconds: Math.round(process.uptime()),
 });
 
-/** Below the DB pool's 10 s connection timeout, so /health answers before a probe gives up. */
+/** Below the DB pool's 10 s connection timeout, so /health/details answers before a caller gives up. */
 const HEALTH_CHECK_TIMEOUT_MS = 5_000;
 
 /** Names from $1 that don't exist, or that the app's DB role can't SELECT from. */

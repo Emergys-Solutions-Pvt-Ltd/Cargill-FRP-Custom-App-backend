@@ -35,8 +35,8 @@ npm run dev
 ```
 
 - Health checks (no sign-in needed):
-  - `http://localhost:3000/health`: database, tables, file storage and Azure AD config; 503 if any is down
-  - `http://localhost:3000/health/live`: process only, always 200 while it runs (the container probe)
+  - `http://localhost:3000/health`: process only, always 200 while it runs (the container probe; `/health/live` is an alias)
+  - `http://localhost:3000/health/details`: database, tables, file storage and Azure AD config; 503 if any is down
   - `http://localhost:3000/api/health`: database only
 - Swagger UI: `http://localhost:3000/api-docs` (raw spec: `/api-docs.json`, or `npm run openapi:export` to write `openapi.json`)
 

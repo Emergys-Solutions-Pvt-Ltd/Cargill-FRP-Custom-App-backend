@@ -27,6 +27,6 @@ export interface FileLink {
 export interface FileStorage {
   readonly driver: StorageDriver;
   getFileLink(request: FileLinkRequest): Promise<FileLink>;
-  /** Resolves if the storage can be reached (used by /health); rejects with the reason if not. */
+  /** Resolves if the storage can be reached (used by /health/details); rejects with the reason if not. */
   ping(): Promise<void>;
 }

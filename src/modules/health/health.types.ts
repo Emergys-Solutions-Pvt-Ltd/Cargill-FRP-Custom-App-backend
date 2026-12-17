@@ -9,7 +9,7 @@ export interface CheckResult {
   latencyMs: number;
 }
 
-/** `data` of GET /health. `status` is UP only when every check is UP. */
+/** `data` of GET /health/details. `status` is UP only when every check is UP. */
 export interface HealthInfo {
   status: "UP" | "DEGRADED";
   timestamp: string;
@@ -26,7 +26,7 @@ export interface HealthInfo {
   };
 }
 
-/** Body of GET /health/live: the process answers. Nothing else is checked. */
+/** Body of GET /health and GET /health/live: the process answers. Nothing else is checked. */
 export interface LivenessInfo {
   status: "ok";
   uptimeSeconds: number;
@@ -41,7 +41,7 @@ export interface Queryable {
   query: (sql: string, values?: unknown[]) => Promise<{ rows: unknown[] }>;
 }
 
-/** What /health checks, injectable for tests. */
+/** What /health/details checks, injectable for tests. */
 export interface HealthDeps {
   db: Queryable;
   storage: Pick<FileStorage, "driver" | "ping">;

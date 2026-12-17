@@ -6,14 +6,14 @@ import {
 import { MESSAGES } from "../../constants/message.constants.js";
 import asyncWrapper from "../../utils/asyncWrapper.js";
 
-/** 200 when every check is UP, 503 otherwise; the per-check report is in `data` either way. */
+/** GET /health/details: 200 when every check is UP, 503 otherwise; the per-check report is in `data` either way. */
 export const getHealth = asyncWrapper(async (_req, res) => {
   const health = await checkHealthService();
   const message = health.status === "UP" ? MESSAGES.healthCheck : MESSAGES.healthDegraded;
   return res.sendResponse(message, health);
 });
 
-/** Always 200 while the process can answer. Plain body, like /api/health. */
+/** GET /health and /health/live: always 200 while the process can answer. Plain body, like /api/health. */
 export const getLiveness = asyncWrapper((_req, res) => res.json(checkLivenessService()));
 
 /** Plain body (no sendResponse envelope): probes read the status code, people read the body. */

@@ -233,6 +233,14 @@ const sharedSchemas = {
       },
     },
   },
+  LivenessResponse: {
+    type: "object",
+    description: "Plain body, without the success/message envelope.",
+    properties: {
+      status: { type: "string", enum: ["ok"] },
+      uptimeSeconds: { type: "integer", example: 3600 },
+    },
+  },
   AppUser: {
     type: "object",
     properties: {

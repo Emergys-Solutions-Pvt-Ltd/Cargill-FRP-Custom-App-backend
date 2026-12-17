@@ -70,8 +70,8 @@ describe("API surface", () => {
     ]);
   });
 
-  it("health exposes only GET probes: full check, liveness and DB readiness", () => {
-    assert.deepEqual(endpoints(healthRoutes), ["GET /", "GET /live"]);
+  it("health exposes only GET probes: liveness (and its alias), full check and DB readiness", () => {
+    assert.deepEqual(endpoints(healthRoutes), ["GET /", "GET /details", "GET /live"]);
     assert.deepEqual(endpoints(readinessRoutes), ["GET /"]);
   });
 });

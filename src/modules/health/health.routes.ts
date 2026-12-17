@@ -9,6 +9,50 @@ const router: Router = Router();
  *   get:
  *     tags:
  *       - Health
+ *     summary: Liveness probe (process only)
+ *     description: >-
+ *       200 whenever the Node process can answer a request. Checks nothing else, so the database,
+ *       S3 or Azure AD being down doesn't make the platform restart the container. This is the
+ *       path Captain's container probe calls. To see whether the app's dependencies are working,
+ *       use `/health/details`.
+ *     security: []
+ *     responses:
+ *       200:
+ *         description: The process is running
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/LivenessResponse'
+ */
+router.get("/", getLiveness);
+
+/**
+ * @swagger
+ * /health/live:
+ *   get:
+ *     tags:
+ *       - Health
+ *     summary: Liveness probe (alias of /health)
+ *     description: >-
+ *       Same as `/health`: 200 whenever the Node process can answer a request, nothing else
+ *       checked.
+ *     security: []
+ *     responses:
+ *       200:
+ *         description: The process is running
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/LivenessResponse'
+ */
+router.get("/live", getLiveness);
+
+/**
+ * @swagger
+ * /health/details:
+ *   get:
+ *     tags:
+ *       - Health
  *     summary: Full health check
  *     description: >-
  *       Checks everything a request needs, in parallel, each limited to 5 s:
@@ -19,8 +63,8 @@ const router: Router = Router();
  *       bucket, which needs s3:ListBucket) and
  *       `auth` (AZURE_AD_TENANT_ID and AZURE_AD_CLIENT_ID are set; no call to Azure).
  *       200 when all are UP, 503 when any is DOWN. Why a check failed goes to the server log, not
- *       the response. For a container or load balancer liveness probe, use `/health/live`
- *       instead: a restart can't fix the database or S3.
+ *       the response. Not for a container or load balancer probe: use `/health`, because a
+ *       restart can't fix the database or S3.
  *     security: []
  *     responses:
  *       200:
@@ -60,37 +104,7 @@ const router: Router = Router();
  *                   storage: { status: DOWN, latencyMs: 5000, driver: s3 }
  *                   auth: { status: UP }
  */
-router.get("/", getHealth);
-
-/**
- * @swagger
- * /health/live:
- *   get:
- *     tags:
- *       - Health
- *     summary: Liveness probe (process only)
- *     description: >-
- *       200 whenever the Node process can answer a request. Checks nothing else, so the database,
- *       S3 or Azure AD being down doesn't make the platform restart the container. Point the
- *       container or load balancer health check here; use `/health` to see whether the app's
- *       dependencies are working.
- *     security: []
- *     responses:
- *       200:
- *         description: The process is running
- *         content:
- *           application/json:
- *             schema:
- *               type: object
- *               properties:
- *                 status:
- *                   type: string
- *                   example: ok
- *                 uptimeSeconds:
- *                   type: integer
- *                   example: 3600
- */
-router.get("/live", getLiveness);
+router.get("/details", getHealth);
 
 export const readinessRoutes: Router = Router();
 
@@ -104,8 +118,7 @@ export const readinessRoutes: Router = Router();
  *     description: >-
  *       Runs `SELECT 1` against PostgreSQL. 200 when it answers, 503 when it doesn't (the reason
  *       is written to the server log, not the response). The body is plain JSON, without the
- *       usual `success`/`message` envelope. Not for a container liveness probe: use
- *       `/health/live`.
+ *       usual `success`/`message` envelope. Not for a container liveness probe: use `/health`.
  *     security: []
  *     responses:
  *       200:

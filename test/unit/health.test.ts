@@ -10,8 +10,9 @@ import {
 import type { HealthDeps } from "../../src/modules/health/health.types.js";
 
 /**
- * /health/live is infra's container probe: it must answer while the DB or S3 is down, or the
- * platform would restart healthy containers for a problem a restart can't fix.
+ * /health (and its alias /health/live) is Captain's container probe: it must answer while the DB
+ * or S3 is down, or the platform would restart healthy containers for a problem a restart can't
+ * fix.
  */
 describe("checkLivenessService", () => {
   it("reports ok with the process uptime", () => {
@@ -44,7 +45,7 @@ describe("checkReadinessService", () => {
   });
 });
 
-/** /health checks everything a request needs: DB, the gold tables, file storage, Azure AD config. */
+/** /health/details checks everything a request needs: DB, the gold tables, file storage, Azure AD config. */
 describe("checkHealthService", () => {
   const TABLES = ["gold.tbl_app_user", "gold.tbl_frp_invoice"];
 
