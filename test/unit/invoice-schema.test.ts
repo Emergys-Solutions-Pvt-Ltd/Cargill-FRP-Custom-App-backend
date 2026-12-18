@@ -4,6 +4,7 @@ import type { ObjectSchema, ValidationOptions } from "joi";
 import { FP_APP } from "../../src/modules/fp/fp.fields.js";
 import { fpSchemas } from "../../src/modules/fp/fp.schema.js";
 import { lfpSchemas } from "../../src/modules/lfp/lfp.schema.js";
+import { updateLanguageSchema } from "../../src/modules/auth/auth.schema.js";
 import { editUserSchema, getUsersSchema } from "../../src/modules/rbac/rbac.validation.js";
 
 /** Same options as src/middlewares/validate.middleware.ts. */
@@ -131,5 +132,24 @@ describe("admin schemas", () => {
     ]);
     assert.deepEqual(errorPaths(editUserSchema, { userId: 2, email: "" }), ["email"]);
     assert.ok(check(editUserSchema, { userId: 2 }).error);
+  });
+});
+
+describe("language schema", () => {
+  it("accepts en and es in any case and stores them lowercase", () => {
+    for (const [sent, stored] of [
+      ["es", "es"],
+      [" EN ", "en"],
+    ]) {
+      const { value, error } = check(updateLanguageSchema, { language: sent });
+      assert.equal(error, undefined);
+      assert.deepEqual(value, { language: stored });
+    }
+  });
+
+  it("rejects a missing or unsupported language", () => {
+    assert.deepEqual(errorPaths(updateLanguageSchema, {}), ["language"]);
+    assert.deepEqual(errorPaths(updateLanguageSchema, { language: "pt" }), ["language"]);
+    assert.deepEqual(errorPaths(updateLanguageSchema, { language: "" }), ["language"]);
   });
 });

@@ -15,16 +15,19 @@ docker compose -f docker-compose.local.yml up -d
 
 On first start this runs, in order:
 
-| File                       | What it does                                                                                                                                                                                                                          |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `db/init/00_schema.sql`    | Creates the `gold` schema                                                                                                                                                                                                             |
-| `db/init/01_frp_ddl.sql`   | Copy of `frp_ddl.sql`: users, invoice and CCPP tables for Rosario GO, Freight Processing and LATAM, attachments, view logs, and the invoice `search_vector` columns used by global search                                             |
-| `db/init/02_seed_mock.sql` | Mock rows: 3 users, 13 FP / 6 RSO / 6 LFP invoices (the last of each soft-deleted), 43 / 10 / 4 CCPP lines, 6 attachments (one soft-deleted, one on a non-FRP record), 3 download-history rows. Then fills the invoice search vectors |
-| `db/init/03_indexes.sql`   | Indexes the API relies on (CCPP by invoice, landing default sort, download history). Also a hand-off to the data team for the shared environments                                                                                     |
+| File                              | What it does                                                                                                                                                                                                                          |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `db/init/00_schema.sql`           | Creates the `gold` schema                                                                                                                                                                                                             |
+| `db/init/01_frp_ddl.sql`          | Copy of `frp_ddl.sql`: users, invoice and CCPP tables for Rosario GO, Freight Processing and LATAM, attachments, view logs, and the invoice `search_vector` columns used by global search                                             |
+| `db/init/02_seed_mock.sql`        | Mock rows: 3 users, 13 FP / 6 RSO / 6 LFP invoices (the last of each soft-deleted), 43 / 10 / 4 CCPP lines, 6 attachments (one soft-deleted, one on a non-FRP record), 3 download-history rows. Then fills the invoice search vectors |
+| `db/init/03_indexes.sql`          | Indexes the API relies on (CCPP by invoice, landing default sort, download history). Also a hand-off to the data team for the shared environments                                                                                     |
+| `db/init/04_user_preferences.sql` | Adds `tbl_app_user.col_preferred_language` (`en`/`es`, NULL until picked) for the saved language. Also a hand-off to the data team                                                                                                    |
 
 To reset the data: `docker compose -f docker-compose.local.yml down -v`, then `up -d` again.
 
-Without Docker, create a database named `cargill_frp` (in DBeaver, for example) and run the four files in order.
+Without Docker, create a database named `cargill_frp` (in DBeaver, for example) and run the five files in order.
+
+A database created before `04_user_preferences.sql` existed needs that file run once by hand (it's safe to re-run), or a reset.
 
 ## 2. Configure and run the API
 
@@ -118,3 +121,4 @@ To switch to S3 at delivery, set `STORAGE_S3_BUCKET_NAME` and `STORAGE_S3_BUCKET
 - **Rosario GO and LATAM field mappings are provisional** (taken from Figma). The Dec 8 mapping sheet covers them, but the code hasn't been updated to it yet. See [mapping-gaps.md](mapping-gaps.md).
 - **Auth in shared environments:** the Azure AD settings (`AZURE_AD_TENANT_ID`, `AZURE_AD_CLIENT_ID`) for Cargill's tenant aren't known yet.
 - **Production indexes / statement timeout:** owned by the data team and DevOps (`db/init/03_indexes.sql`).
+- **Saved language column:** `tbl_app_user.col_preferred_language` exists only locally until the data team adds it (`db/init/04_user_preferences.sql`). Until then, sign-in still works there and returns `preferredLanguage: null`, but `/auth/update-language` fails (500).

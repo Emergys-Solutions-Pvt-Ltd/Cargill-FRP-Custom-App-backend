@@ -1,6 +1,6 @@
 # FRP field mapping: open items
 
-For Rohan / Santosh / Anurag (data) and Tanaya (frontend). Last updated Dec 15, 2026.
+For Rohan / Santosh / Anurag (data) and Tanaya (frontend). Last updated Dec 18, 2026.
 
 The first `FRP_Custom_APP_Screen_and_field_mapping.xlsx` (Nov 25) mapped **Freight Processing only**,
 so Rosario GO (RSO) and LATAM (LFP) use a **provisional** mapping: each label on the Figma screens
@@ -19,6 +19,17 @@ match.
 
 The rows marked **?** in [Dec 8 sheet vs the API](#dec-8-sheet-vs-the-api), where the sheet
 contradicts itself or looks like a typo, and Change Owner (below).
+
+**New column for the saved language** (standup decision, Dec 2026): run
+[`db/init/04_user_preferences.sql`](../db/init/04_user_preferences.sql) on `gold.tbl_app_user` in the
+shared environments. It adds `col_preferred_language varchar(2)`, NULL or `en`/`es`. The API reads it
+at sign-in and writes it from `POST /auth/update-language`.
+
+**Status values:** the API lists each app's statuses from the data, so new values appear without a
+code change. Invoices with no status are offered as `None`. Please confirm that `None` in the
+Dec 18 status list (`STATUS_FP.xlsx`) means an empty status rather than the text "None"; the API
+handles both. Confirmed by Anurag on Dec 18: `Analysed` is a Rosario GO status, and the stored
+values have no trailing spaces.
 
 ## Dec 8 sheet vs the API
 

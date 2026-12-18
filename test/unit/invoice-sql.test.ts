@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { FP_APP } from "../../src/modules/fp/fp.fields.js";
+import { LFP_APP } from "../../src/modules/lfp/lfp.fields.js";
+import { RSO_APP } from "../../src/modules/rso/rso.fields.js";
 import {
   defineInvoiceApp,
   toInvoiceQuery,
@@ -104,10 +106,56 @@ describe("defineInvoiceApp", () => {
       { defaultSort: { key: "nope", dir: "asc" } },
       /defaultSort/,
     ],
+    [
+      "an allValue on a date range",
+      {
+        filters: [
+          { key: "when", column: "col_when", type: "date", mode: "dateRange", allValue: "All" },
+        ],
+      },
+      /multi-select filters only/,
+    ],
+    [
+      "a blank blankValue",
+      {
+        filters: [
+          { key: "status", column: "col_status", type: "text", mode: "multi", blankValue: " " },
+        ],
+      },
+      /1–255 characters/,
+    ],
+    [
+      "the same allValue and blankValue",
+      {
+        filters: [
+          {
+            key: "status",
+            column: "col_status",
+            type: "text",
+            mode: "multi",
+            allValue: "None",
+            blankValue: "None",
+          },
+        ],
+      },
+      /must differ/,
+    ],
   ];
   for (const [what, override, message] of rejects) {
     it(`rejects ${what}`, () => {
       assert.throws(() => defineInvoiceApp({ ...baseConfig, ...override }), message);
+    });
+  }
+});
+
+describe("Status filter", () => {
+  for (const app of [RSO_APP, FP_APP, LFP_APP]) {
+    it(`${app.code} offers "All" and "None" on col_bmcrf_status__c`, () => {
+      const status = app.filters.find((f) => f.key === "status");
+      assert.equal(status?.column, "col_bmcrf_status__c");
+      assert.equal(status?.mode, "multi");
+      assert.equal(status?.allValue, "All");
+      assert.equal(status?.blankValue, "None");
     });
   }
 });
@@ -203,6 +251,32 @@ describe("invoiceWhere", () => {
     assert.deepEqual(params, []);
   });
 
+  it('treats "All" as no status filter, in any case and alongside other values', () => {
+    for (const status of [["All"], ["all"], ["Rejected", " ALL "]]) {
+      const { sql, params } = invoiceWhere(FP_APP, query({ status }));
+      assert.equal(sql, "WHERE col_isdeleted IS NOT TRUE", JSON.stringify(status));
+      assert.deepEqual(params, []);
+    }
+  });
+
+  it('applies "All" only to filters that declare it', () => {
+    const { sql, params } = invoiceWhere(FP_APP, query({ stage: ["All"] }));
+    assert.match(sql, /col_bmcrf_stage__c = ANY\(\$1::text\[\]\)/);
+    assert.deepEqual(params, [["All"]]);
+  });
+
+  it('lets "None" also match invoices with no status', () => {
+    const { sql, params } = invoiceWhere(FP_APP, query({ status: ["None", "Rejected"] }));
+    assert.match(
+      sql,
+      /\(col_bmcrf_status__c = ANY\(\$1::text\[\]\) OR NULLIF\(TRIM\(col_bmcrf_status__c\), ''\) IS NULL\)/,
+    );
+    assert.deepEqual(params, [["None", "Rejected"]]);
+
+    const withoutNone = invoiceWhere(FP_APP, query({ status: ["Rejected"] }));
+    assert.doesNotMatch(withoutNone.sql, /IS NULL/);
+  });
+
   it("leaves out the filter whose options are being listed", () => {
     const { sql } = invoiceWhere(
       FP_APP,
@@ -252,10 +326,27 @@ describe("list, count and options SQL", () => {
   });
 
   it("lists distinct non-blank values, one more than the cap", () => {
-    const { sql } = filterOptionsSql("gold.tbl_frp_invoice", FP_APP, query({}), "status");
-    assert.match(sql, /SELECT DISTINCT col_bmcrf_status__c AS "value"/);
-    assert.match(sql, /NULLIF\(TRIM\(col_bmcrf_status__c\), ''\) IS NOT NULL/);
+    const { sql, params } = filterOptionsSql("gold.tbl_frp_invoice", FP_APP, query({}), "stage");
+    assert.match(sql, /SELECT DISTINCT col_bmcrf_stage__c AS "value"/);
+    assert.match(sql, /NULLIF\(TRIM\(col_bmcrf_stage__c\), ''\) IS NOT NULL/);
     assert.match(sql, new RegExp(`LIMIT ${MAX_FILTER_OPTIONS + 1}`));
+    assert.deepEqual(params, []);
+  });
+
+  it('lists invoices with no status once, as "None", after the other filters\' parameters', () => {
+    const { sql, params } = filterOptionsSql(
+      "gold.tbl_frp_invoice",
+      FP_APP,
+      query({ stage: ["Approved"], status: ["Rejected"] }),
+      "status",
+    );
+    assert.match(
+      sql,
+      /SELECT DISTINCT CASE WHEN NULLIF\(TRIM\(col_bmcrf_status__c\), ''\) IS NULL THEN \$2::text ELSE col_bmcrf_status__c END AS "value"/,
+    );
+    assert.doesNotMatch(sql, /IS NOT NULL/);
+    assert.match(sql, new RegExp(`LIMIT ${MAX_FILTER_OPTIONS + 1}`));
+    assert.deepEqual(params, [["Approved"], "None"]);
   });
 
   it("refuses options for a date range or unknown key", () => {
