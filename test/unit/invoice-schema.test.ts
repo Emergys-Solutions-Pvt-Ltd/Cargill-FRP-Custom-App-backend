@@ -147,9 +147,10 @@ describe("language schema", () => {
     }
   });
 
-  it("rejects a missing or unsupported language", () => {
-    assert.deepEqual(errorPaths(updateLanguageSchema, {}), ["language"]);
-    assert.deepEqual(errorPaths(updateLanguageSchema, { language: "pt" }), ["language"]);
-    assert.deepEqual(errorPaths(updateLanguageSchema, { language: "" }), ["language"]);
+  it("rejects a missing, empty or unsupported language", () => {
+    // An empty string fails both "not empty" and "must be en/es", so compare the distinct paths.
+    for (const body of [{}, { language: "" }, { language: "pt" }]) {
+      assert.deepEqual([...new Set(errorPaths(updateLanguageSchema, body))], ["language"]);
+    }
   });
 });
