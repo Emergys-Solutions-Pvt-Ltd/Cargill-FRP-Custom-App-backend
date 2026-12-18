@@ -69,6 +69,11 @@ export const MESSAGES = {
     statusCode: 200,
     messageText: "Access verified successfully",
   },
+  languageUpdated: {
+    statusFlag: true,
+    statusCode: 200,
+    messageText: "Language preference saved.",
+  },
 
   // ─── Invoice apps (Rosario GO, Freight Processing, LATAM) ─────────────────────
   invoicesFetched: {

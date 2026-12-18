@@ -39,10 +39,18 @@ const filterProperties = (app: InvoiceApp): Record<string, JsonSchema> => {
   for (const filter of app.filters) {
     const note = filter.note ? `${filter.note}. ` : "";
     if (filter.mode === "multi") {
+      const all =
+        filter.allValue === undefined
+          ? ""
+          : ` "${filter.allValue}" (any case) means no filter, the same as leaving the key out.`;
+      const blank =
+        filter.blankValue === undefined
+          ? ""
+          : ` "${filter.blankValue}" matches records with no value.`;
       properties[filter.key] = {
         type: "array",
         items: { type: "string" },
-        description: `${note}Matches any of the values (a single string is accepted too). Options come from get-filter-options with filterKey "${filter.key}". Column: ${filter.column}`,
+        description: `${note}Matches any of the values (a single string is accepted too). Options come from get-filter-options with filterKey "${filter.key}".${all}${blank} Column: ${filter.column}`,
       };
       continue;
     }

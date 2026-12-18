@@ -1,4 +1,4 @@
-import { defineInvoiceApp } from "../invoice-common/invoice-common.app.js";
+import { defineInvoiceApp, statusFilter } from "../invoice-common/invoice-common.app.js";
 import type { FieldDef, FilterDef, ListFieldDef } from "../invoice-common/invoice-common.types.js";
 
 /**
@@ -26,7 +26,18 @@ export const RSO_LIST_FIELDS = [
 
 /** Filter panel. Figma designs only Status; the others are optional for the frontend. */
 export const RSO_FILTERS = [
-  { key: "status", column: "col_bmcrf_status__c", type: "text", mode: "multi" },
+  statusFilter([
+    "Analysed",
+    "Approved",
+    "Cancelled",
+    "None",
+    "On Hold",
+    "PreProcessed",
+    "Processed",
+    "Received",
+    "Rejected",
+    "Settled",
+  ]),
   { key: "stage", column: "col_bmcrf_stage__c", type: "text", mode: "multi" },
   { key: "countryStation", column: "col_bmcrf_country_stations__c", type: "text", mode: "multi" },
   {

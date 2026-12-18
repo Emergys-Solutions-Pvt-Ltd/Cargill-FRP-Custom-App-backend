@@ -3,6 +3,7 @@ import { COLUMN, KEY } from "./invoice-common.sql.js";
 import type {
   FieldDef,
   FieldType,
+  FilterDef,
   InvoiceApp,
   InvoiceAppConfig,
   InvoiceQuery,
@@ -74,6 +75,19 @@ export const defineInvoiceApp = (config: InvoiceAppConfig): InvoiceApp => {
     if (filter.mode === "dateRange" && !DATE_TYPES.has(filter.type)) {
       fail(code, `filters: date range "${filter.key}" must be on a date/timestamp column`);
     }
+    for (const [name, value] of [
+      ["allValue", filter.allValue],
+      ["blankValue", filter.blankValue],
+    ] as const) {
+      if (value === undefined) continue;
+      if (filter.mode !== "multi") fail(code, `filters: ${name} is for multi-select filters only`);
+      if (value.trim() === "" || value.length > 255) {
+        fail(code, `filters: "${filter.key}" ${name} must be 1–255 characters`);
+      }
+    }
+    if (filter.allValue !== undefined && filter.allValue === filter.blankValue) {
+      fail(code, `filters: "${filter.key}" allValue and blankValue must differ`);
+    }
     for (const key of filterRequestKeys(filter)) {
       if (RESERVED_REQUEST_KEYS.has(key) || requestKeys.has(key)) {
         fail(code, `filters: request key "${key}" is reserved or duplicated`);
@@ -90,9 +104,39 @@ export const defineInvoiceApp = (config: InvoiceAppConfig): InvoiceApp => {
   });
 };
 
+/** True if the request lists the filter's "no filter" value (e.g. `All`), in any case. */
+const isAllSelected = (filter: FilterDef, values: readonly string[]): boolean => {
+  const all = filter.allValue?.trim().toLowerCase();
+  return all !== undefined && values.some((value) => value.trim().toLowerCase() === all);
+};
+
+/** Dropdown entry meaning "no status filter" (standup decision, Dec 2026). */
+export const STATUS_ALL = "All";
+/** Dropdown entry for invoices with no status; the data team's status lists show it as "None". */
+export const STATUS_NONE = "None";
+
+/**
+ * The Status filter, the same in all three apps. Status values are stored in English only, and the
+ * EN/ES language switch changes labels only: the frontend translates the options it gets from
+ * get-filter-options and always sends the stored value back, so a status matches the same rows in
+ * either language. `knownValues` is the data team's list for the app, shown in Swagger.
+ */
+export const statusFilter = (knownValues: readonly string[]): FilterDef => ({
+  key: "status",
+  column: "col_bmcrf_status__c",
+  type: "text",
+  mode: "multi",
+  allValue: STATUS_ALL,
+  blankValue: STATUS_NONE,
+  note:
+    `Stored in English; the frontend translates the labels. Data team's list (Dec 18, 2026): ` +
+    knownValues.join(", "),
+});
+
 /**
  * Reads search and filter values out of a validated list/filter-options body. Only keys from the
- * app definition are read, so a request can't introduce anything else.
+ * app definition are read, so a request can't introduce anything else. A multi-select that lists
+ * its `allValue` (e.g. `status: ["All"]`) is left out, the same as an empty one.
  */
 export const toInvoiceQuery = (app: InvoiceApp, body: Record<string, unknown>): InvoiceQuery => {
   const multi = new Map<string, readonly string[]>();
@@ -101,7 +145,10 @@ export const toInvoiceQuery = (app: InvoiceApp, body: Record<string, unknown>): 
   for (const filter of app.filters) {
     if (filter.mode === "multi") {
       const values = body[filter.key];
-      if (Array.isArray(values) && values.length > 0) multi.set(filter.key, values.map(String));
+      if (!Array.isArray(values) || values.length === 0) continue;
+      const strings = values.map(String);
+      if (isAllSelected(filter, strings)) continue;
+      multi.set(filter.key, strings);
       continue;
     }
     const from = body[`${filter.key}From`];

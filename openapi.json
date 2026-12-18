@@ -344,9 +344,122 @@
             "format": "date-time",
             "nullable": true
           },
+          "preferredLanguage": {
+            "type": "string",
+            "enum": [
+              "en",
+              "es"
+            ],
+            "nullable": true,
+            "description": "Language the user last picked (POST /auth/update-language); null until they pick one, and the frontend then uses its default"
+          },
           "appType": {
             "type": "string",
             "example": "FRP"
+          }
+        }
+      },
+      "HealthCheck": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "UP",
+              "DOWN"
+            ]
+          },
+          "latencyMs": {
+            "type": "integer",
+            "description": "How long the check took"
+          }
+        }
+      },
+      "HealthResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "UP",
+                  "DEGRADED"
+                ]
+              },
+              "timestamp": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "uptimeSeconds": {
+                "type": "integer"
+              },
+              "checks": {
+                "type": "object",
+                "properties": {
+                  "database": {
+                    "$ref": "#/components/schemas/HealthCheck"
+                  },
+                  "tables": {
+                    "$ref": "#/components/schemas/HealthCheck"
+                  },
+                  "storage": {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/HealthCheck"
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "driver": {
+                            "type": "string",
+                            "enum": [
+                              "local",
+                              "s3"
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "auth": {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "UP",
+                          "DOWN"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "LivenessResponse": {
+        "type": "object",
+        "description": "Plain body, without the success/message envelope.",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok"
+            ]
+          },
+          "uptimeSeconds": {
+            "type": "integer",
+            "example": 3600
           }
         }
       },
@@ -810,7 +923,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Matches any of the values (a single string is accepted too). Options come from get-filter-options with filterKey \"status\". Column: col_bmcrf_status__c"
+            "description": "Stored in English; the frontend translates the labels. Data team's list (Dec 18, 2026): Analysed, Approved, Cancelled, None, On Hold, PreProcessed, Processed, Received, Rejected, Settled. Matches any of the values (a single string is accepted too). Options come from get-filter-options with filterKey \"status\". \"All\" (any case) means no filter, the same as leaving the key out. \"None\" matches records with no value. Column: col_bmcrf_status__c"
           },
           "stage": {
             "type": "array",
@@ -874,7 +987,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Matches any of the values (a single string is accepted too). Options come from get-filter-options with filterKey \"status\". Column: col_bmcrf_status__c"
+            "description": "Stored in English; the frontend translates the labels. Data team's list (Dec 18, 2026): Analysed, Approved, Cancelled, None, On Hold, PreProcessed, Processed, Received, Rejected, Settled. Matches any of the values (a single string is accepted too). Options come from get-filter-options with filterKey \"status\". \"All\" (any case) means no filter, the same as leaving the key out. \"None\" matches records with no value. Column: col_bmcrf_status__c"
           },
           "stage": {
             "type": "array",
@@ -1308,7 +1421,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Matches any of the values (a single string is accepted too). Options come from get-filter-options with filterKey \"status\". Column: col_bmcrf_status__c"
+            "description": "Stored in English; the frontend translates the labels. Data team's list (Dec 18, 2026): Approved, CS ERP Approved, Cancelled, Included, Matched, None, On Hold, Pre-Included, Rejected, Validated. Matches any of the values (a single string is accepted too). Options come from get-filter-options with filterKey \"status\". \"All\" (any case) means no filter, the same as leaving the key out. \"None\" matches records with no value. Column: col_bmcrf_status__c"
           },
           "stage": {
             "type": "array",
@@ -1382,7 +1495,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Matches any of the values (a single string is accepted too). Options come from get-filter-options with filterKey \"status\". Column: col_bmcrf_status__c"
+            "description": "Stored in English; the frontend translates the labels. Data team's list (Dec 18, 2026): Approved, CS ERP Approved, Cancelled, Included, Matched, None, On Hold, Pre-Included, Rejected, Validated. Matches any of the values (a single string is accepted too). Options come from get-filter-options with filterKey \"status\". \"All\" (any case) means no filter, the same as leaving the key out. \"None\" matches records with no value. Column: col_bmcrf_status__c"
           },
           "stage": {
             "type": "array",
@@ -1810,7 +1923,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Matches any of the values (a single string is accepted too). Options come from get-filter-options with filterKey \"status\". Column: col_bmcrf_status__c"
+            "description": "Stored in English; the frontend translates the labels. Data team's list (Dec 18, 2026): Approved, Cancelled, Matched, None, On Hold, Processed, Received, Rejected. Matches any of the values (a single string is accepted too). Options come from get-filter-options with filterKey \"status\". \"All\" (any case) means no filter, the same as leaving the key out. \"None\" matches records with no value. Column: col_bmcrf_status__c"
           },
           "stage": {
             "type": "array",
@@ -1874,7 +1987,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Matches any of the values (a single string is accepted too). Options come from get-filter-options with filterKey \"status\". Column: col_bmcrf_status__c"
+            "description": "Stored in English; the frontend translates the labels. Data team's list (Dec 18, 2026): Approved, Cancelled, Matched, None, On Hold, Processed, Received, Rejected. Matches any of the values (a single string is accepted too). Options come from get-filter-options with filterKey \"status\". \"All\" (any case) means no filter, the same as leaving the key out. \"None\" matches records with no value. Column: col_bmcrf_status__c"
           },
           "stage": {
             "type": "array",
@@ -3532,33 +3645,174 @@
         "tags": [
           "Health"
         ],
-        "summary": "Health check",
-        "description": "Returns the current health status of the service and DB connection.",
+        "summary": "Liveness probe (process only)",
+        "description": "200 whenever the Node process can answer a request. Checks nothing else, so the database, S3 or Azure AD being down doesn't make the platform restart the container. This is the path Captain's container probe calls. To see whether the app's dependencies are working, use `/health/details`.",
         "security": [],
         "responses": {
           "200": {
-            "description": "Service is healthy",
+            "description": "The process is running",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LivenessResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health/live": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Liveness probe (alias of /health)",
+        "description": "Same as `/health`: 200 whenever the Node process can answer a request, nothing else checked.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "The process is running",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LivenessResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health/details": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Full health check",
+        "description": "Checks everything a request needs, in parallel, each limited to 5 s: `database` (PostgreSQL answers `SELECT 1`), `tables` (the users, attachment and six invoice/CCPP tables exist and the app's DB role can read them), `storage` (the local attachments folder is readable, or HeadBucket succeeds on the S3 bucket, which needs s3:ListBucket) and `auth` (AZURE_AD_TENANT_ID and AZURE_AD_CLIENT_ID are set; no call to Azure). 200 when all are UP, 503 when any is DOWN. Why a check failed goes to the server log, not the response. Not for a container or load balancer probe: use `/health`, because a restart can't fix the database or S3.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Every check is UP",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                },
+                "example": {
+                  "success": true,
+                  "message": "server running successful !",
+                  "data": {
+                    "status": "UP",
+                    "timestamp": "2026-12-17T10:00:00.000Z",
+                    "uptimeSeconds": 3600,
+                    "checks": {
+                      "database": {
+                        "status": "UP",
+                        "latencyMs": 12
+                      },
+                      "tables": {
+                        "status": "UP",
+                        "latencyMs": 15
+                      },
+                      "storage": {
+                        "status": "UP",
+                        "latencyMs": 1,
+                        "driver": "s3"
+                      },
+                      "auth": {
+                        "status": "UP"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "At least one check is DOWN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Service is degraded: one or more health checks failed.",
+                  "data": {
+                    "status": "DEGRADED",
+                    "timestamp": "2026-12-17T10:00:00.000Z",
+                    "uptimeSeconds": 3600,
+                    "checks": {
+                      "database": {
+                        "status": "UP",
+                        "latencyMs": 12
+                      },
+                      "tables": {
+                        "status": "DOWN",
+                        "latencyMs": 14
+                      },
+                      "storage": {
+                        "status": "DOWN",
+                        "latencyMs": 5000,
+                        "driver": "s3"
+                      },
+                      "auth": {
+                        "status": "UP"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/health": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Health check with database",
+        "description": "Runs `SELECT 1` against PostgreSQL. 200 when it answers, 503 when it doesn't (the reason is written to the server log, not the response). The body is plain JSON, without the usual `success`/`message` envelope. Not for a container liveness probe: use `/health`.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Service and database are up",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "success": {
-                      "type": "boolean",
-                      "example": true
+                    "status": {
+                      "type": "string",
+                      "example": "ok"
                     },
-                    "data": {
-                      "type": "object",
-                      "properties": {
-                        "status": {
-                          "type": "string",
-                          "example": "ok"
-                        },
-                        "db": {
-                          "type": "string",
-                          "example": "connected"
-                        }
-                      }
+                    "database": {
+                      "type": "string",
+                      "example": "up"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service is up but the database is unreachable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "example": "degraded"
+                    },
+                    "database": {
+                      "type": "string",
+                      "example": "down"
                     }
                   }
                 }
@@ -4023,6 +4277,85 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/auth/update-language": {
+      "post": {
+        "summary": "Save the signed-in user's language (English or Spanish)",
+        "description": "Call when the user switches language. The choice is stored on the user, and `/auth/verify-access` returns it as `preferredLanguage` at the next sign-in, so it survives session expiry. Changes labels only: invoice data is always returned as stored. Any FRP user or admin may call it, for their own account only.\n",
+        "tags": [
+          "Auth"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "language"
+                ],
+                "properties": {
+                  "language": {
+                    "type": "string",
+                    "enum": [
+                      "en",
+                      "es"
+                    ],
+                    "description": "Case-insensitive; stored lowercase."
+                  }
+                }
+              },
+              "example": {
+                "language": "es"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Language saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Language preference saved."
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "preferredLanguage": {
+                          "type": "string",
+                          "enum": [
+                            "en",
+                            "es"
+                          ],
+                          "example": "es"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
           }
         }
       }
