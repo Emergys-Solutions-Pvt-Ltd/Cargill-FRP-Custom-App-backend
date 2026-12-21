@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import express from "express";
-import type { Express } from "express";
+import type { Express, RequestHandler } from "express";
 import compression from "compression";
 import cors from "cors";
 import helmet from "helmet";
@@ -66,12 +66,31 @@ app.get("/api-docs.json", (_req, res) => {
   res.json(swaggerSpec);
 });
 
+// Azure AD sign-in opens a popup that hands the code back through window.opener. Helmet's default
+// Cross-Origin-Opener-Policy (same-origin) cuts that link once the popup visits login.microsoftonline.com.
+const allowSignInPopup: RequestHandler = (_req, res, next) => {
+  res.setHeader("Cross-Origin-Opener-Policy", "unsafe-none");
+  next();
+};
+
+const { swaggerOAuth } = config;
 app.use(
   "/api-docs",
+  allowSignInPopup,
   swaggerUi.serve,
   swaggerUi.setup(swaggerSpec, {
     customSiteTitle: "Cargill FRP API Docs",
-    swaggerOptions: { persistAuthorization: true },
+    swaggerOptions: {
+      persistAuthorization: true,
+      ...(swaggerOAuth && {
+        // Public client: PKCE, no secret. Redirect: <API>/api-docs/oauth2-redirect.html
+        oauth: {
+          clientId: swaggerOAuth.clientId,
+          scopes: [swaggerOAuth.scope],
+          usePkceWithAuthorizationCodeGrant: true,
+        },
+      }),
+    },
   }),
 );
 

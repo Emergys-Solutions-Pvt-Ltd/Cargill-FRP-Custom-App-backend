@@ -13,8 +13,6 @@ const router: Router = Router();
  *       Call once after sign-in. Stamps the user's last-login time. `role` decides the menu:
  *       `user` sees the three apps, `sysadmin` sees only the Admin panel. No request body.
  *     tags: [Auth]
- *     security:
- *       - BearerAuth: []
  *     responses:
  *       200:
  *         description: Profile of the signed-in user
