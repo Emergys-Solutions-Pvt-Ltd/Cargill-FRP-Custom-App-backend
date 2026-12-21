@@ -60,6 +60,33 @@ describe("env config", () => {
     assert.equal(validateEnv({ ...db, STORAGE_S3_BUCKET_NAME: "" }).storageDriver, "local");
   });
 
+  it("leaves Swagger's Azure AD sign-in off until tenant and client ids are set", () => {
+    assert.equal(validateEnv(db).swaggerOAuth, undefined);
+    assert.equal(validateEnv({ ...db, AZURE_AD_TENANT_ID: "tenant-1" }).swaggerOAuth, undefined);
+  });
+
+  it("points Swagger's Azure AD sign-in at the tenant and this API's own scope", () => {
+    const config = validateEnv({ ...db, AZURE_AD_TENANT_ID: "tenant-1", AZURE_AD_CLIENT_ID: "api-1" });
+    assert.deepEqual(config.swaggerOAuth, {
+      clientId: "api-1",
+      scope: "api://api-1/.default",
+      authorizationUrl: "https://login.microsoftonline.com/tenant-1/oauth2/v2.0/authorize",
+      tokenUrl: "https://login.microsoftonline.com/tenant-1/oauth2/v2.0/token",
+    });
+  });
+
+  it("lets SWAGGER_OAUTH_CLIENT_ID and SWAGGER_OAUTH_SCOPE override the defaults", () => {
+    const config = validateEnv({
+      ...db,
+      AZURE_AD_TENANT_ID: "tenant-1",
+      AZURE_AD_CLIENT_ID: "api-1",
+      SWAGGER_OAUTH_CLIENT_ID: "spa-1",
+      SWAGGER_OAUTH_SCOPE: "api://api-1/access_as_user",
+    });
+    assert.equal(config.swaggerOAuth?.clientId, "spa-1");
+    assert.equal(config.swaggerOAuth?.scope, "api://api-1/access_as_user");
+  });
+
   it("strips trailing slashes from CORS_ORIGINS", () => {
     const config = validateEnv({
       ...db,

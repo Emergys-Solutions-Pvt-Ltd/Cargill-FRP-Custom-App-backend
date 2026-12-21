@@ -261,7 +261,7 @@ const sharedSchemas = {
 };
 
 const buildSpec = (): object => {
-  const { authDevBypass } = getConfig();
+  const { authDevBypass, swaggerOAuth } = getConfig();
 
   const securitySchemes: Record<string, object> = {
     BearerAuth: {
@@ -271,6 +271,26 @@ const buildSpec = (): object => {
       description: "Azure AD access token for this API (audience api://<AZURE_AD_CLIENT_ID>).",
     },
   };
+  // Any one of these is enough for a request (OpenAPI: alternatives).
+  const security: Record<string, string[]>[] = [{ BearerAuth: [] }];
+
+  if (swaggerOAuth) {
+    securitySchemes.AzureAD = {
+      type: "oauth2",
+      description:
+        "Sign in with your Cargill account; Swagger UI then sends the token itself. Needs the " +
+        "`/api-docs/oauth2-redirect.html` address of this API registered as a single-page " +
+        "application redirect URI on the Azure AD app registration.",
+      flows: {
+        authorizationCode: {
+          authorizationUrl: swaggerOAuth.authorizationUrl,
+          tokenUrl: swaggerOAuth.tokenUrl,
+          scopes: { [swaggerOAuth.scope]: "Call the FRP API as the signed-in user" },
+        },
+      },
+    };
+    security.push({ AzureAD: [swaggerOAuth.scope] });
+  }
   if (authDevBypass) {
     securitySchemes.DevUserEmail = {
       type: "apiKey",
@@ -279,6 +299,7 @@ const buildSpec = (): object => {
       description:
         "Local development only (AUTH_DEV_BYPASS=true): act as this tbl_app_user email, no token needed.",
     };
+    security.push({ DevUserEmail: [] });
   }
 
   return swaggerJsdoc({
@@ -317,7 +338,7 @@ const buildSpec = (): object => {
           ),
         },
       },
-      security: authDevBypass ? [{ BearerAuth: [] }, { DevUserEmail: [] }] : [{ BearerAuth: [] }],
+      security,
       tags: [
         { name: "Rosario GO", description: "Rosario GO Freight Processing (gold.tbl_ros_*)" },
         {

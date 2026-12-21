@@ -28,6 +28,16 @@ export interface RateLimitConfig {
   readonly max: number;
 }
 
+/** Azure AD sign-in from Swagger UI's Authorize button (authorization code + PKCE). */
+export interface SwaggerOAuthConfig {
+  /** SWAGGER_OAUTH_CLIENT_ID, else AZURE_AD_CLIENT_ID: the registration that has the SPA redirect URI. */
+  readonly clientId: string;
+  /** SWAGGER_OAUTH_SCOPE, else `api://<AZURE_AD_CLIENT_ID>/.default`. */
+  readonly scope: string;
+  readonly authorizationUrl: string;
+  readonly tokenUrl: string;
+}
+
 export interface AppConfig {
   readonly port: number;
   readonly env: string | undefined;
@@ -68,6 +78,8 @@ export interface AppConfig {
   readonly fileUrlSecret: string;
   /** FILE_URL_TTL_SECONDS: lifetime of a file link (local signed link or S3 presigned URL). */
   readonly fileUrlTtlSeconds: number;
+  /** Set when AZURE_AD_TENANT_ID and AZURE_AD_CLIENT_ID are: Swagger UI can then sign in with Azure AD. */
+  readonly swaggerOAuth: SwaggerOAuthConfig | undefined;
 }
 
 const REQUIRED_ENV = ["DB_HOST", "DB_PORT", "DB_USERNAME", "DB_PASSWORD", "DB_NAME"] as const;
@@ -103,6 +115,25 @@ const parseStorageDriver = (value: string): StorageDriver => {
     throw new Error(`STORAGE_DRIVER must be "local" or "s3", got "${value}"`);
   }
   return driver;
+};
+
+/**
+ * Swagger UI's Azure AD sign-in. The token it gets must pass authenticateJwt, so the default scope is
+ * this API's own (`api://<AZURE_AD_CLIENT_ID>/.default`).
+ */
+const parseSwaggerOAuth = (
+  source: NodeJS.ProcessEnv,
+  tenantId: string | undefined,
+  apiClientId: string | undefined,
+): SwaggerOAuthConfig | undefined => {
+  if (!tenantId || !apiClientId) return undefined;
+  const authority = `https://login.microsoftonline.com/${tenantId}/oauth2/v2.0`;
+  return Object.freeze({
+    clientId: source.SWAGGER_OAUTH_CLIENT_ID?.trim() || apiClientId,
+    scope: source.SWAGGER_OAUTH_SCOPE?.trim() || `api://${apiClientId}/.default`,
+    authorizationUrl: `${authority}/authorize`,
+    tokenUrl: `${authority}/token`,
+  });
 };
 
 /** Validates `source` (process.env by default) into the app config. Exported for tests. */
@@ -186,6 +217,11 @@ export const validateEnv = (source: NodeJS.ProcessEnv = process.env): AppConfig 
     publicBaseUrl: (env.PUBLIC_BASE_URL?.trim() || `http://localhost:${port}`).replace(/\/+$/, ""),
     fileUrlSecret: env.FILE_URL_SECRET?.trim() || randomBytes(32).toString("hex"),
     fileUrlTtlSeconds: Number(env.FILE_URL_TTL_SECONDS) || 300,
+    swaggerOAuth: parseSwaggerOAuth(
+      env,
+      env.AZURE_AD_TENANT_ID?.trim(),
+      env.AZURE_AD_CLIENT_ID?.trim(),
+    ),
   });
 };
 
