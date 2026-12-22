@@ -344,6 +344,15 @@
             "format": "date-time",
             "nullable": true
           },
+          "preferredLanguage": {
+            "type": "string",
+            "enum": [
+              "en",
+              "es"
+            ],
+            "nullable": true,
+            "description": "Language the user last picked (POST /auth/update-language); null until they pick one, and the frontend then uses its default"
+          },
           "appType": {
             "type": "string",
             "example": "FRP"
@@ -914,7 +923,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Matches any of the values (a single string is accepted too). Options come from get-filter-options with filterKey \"status\". Column: col_bmcrf_status__c"
+            "description": "Stored in English; the frontend translates the labels. Data team's list (Dec 18, 2026): Analysed, Approved, Cancelled, None, On Hold, PreProcessed, Processed, Received, Rejected, Settled. Matches any of the values (a single string is accepted too). Options come from get-filter-options with filterKey \"status\". \"All\" (any case) means no filter, the same as leaving the key out. \"None\" matches records with no value. Column: col_bmcrf_status__c"
           },
           "stage": {
             "type": "array",
@@ -978,7 +987,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Matches any of the values (a single string is accepted too). Options come from get-filter-options with filterKey \"status\". Column: col_bmcrf_status__c"
+            "description": "Stored in English; the frontend translates the labels. Data team's list (Dec 18, 2026): Analysed, Approved, Cancelled, None, On Hold, PreProcessed, Processed, Received, Rejected, Settled. Matches any of the values (a single string is accepted too). Options come from get-filter-options with filterKey \"status\". \"All\" (any case) means no filter, the same as leaving the key out. \"None\" matches records with no value. Column: col_bmcrf_status__c"
           },
           "stage": {
             "type": "array",
@@ -1412,7 +1421,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Matches any of the values (a single string is accepted too). Options come from get-filter-options with filterKey \"status\". Column: col_bmcrf_status__c"
+            "description": "Stored in English; the frontend translates the labels. Data team's list (Dec 18, 2026): Approved, CS ERP Approved, Cancelled, Included, Matched, None, On Hold, Pre-Included, Rejected, Validated. Matches any of the values (a single string is accepted too). Options come from get-filter-options with filterKey \"status\". \"All\" (any case) means no filter, the same as leaving the key out. \"None\" matches records with no value. Column: col_bmcrf_status__c"
           },
           "stage": {
             "type": "array",
@@ -1486,7 +1495,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Matches any of the values (a single string is accepted too). Options come from get-filter-options with filterKey \"status\". Column: col_bmcrf_status__c"
+            "description": "Stored in English; the frontend translates the labels. Data team's list (Dec 18, 2026): Approved, CS ERP Approved, Cancelled, Included, Matched, None, On Hold, Pre-Included, Rejected, Validated. Matches any of the values (a single string is accepted too). Options come from get-filter-options with filterKey \"status\". \"All\" (any case) means no filter, the same as leaving the key out. \"None\" matches records with no value. Column: col_bmcrf_status__c"
           },
           "stage": {
             "type": "array",
@@ -1914,7 +1923,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Matches any of the values (a single string is accepted too). Options come from get-filter-options with filterKey \"status\". Column: col_bmcrf_status__c"
+            "description": "Stored in English; the frontend translates the labels. Data team's list (Dec 18, 2026): Approved, Cancelled, Matched, None, On Hold, Processed, Received, Rejected. Matches any of the values (a single string is accepted too). Options come from get-filter-options with filterKey \"status\". \"All\" (any case) means no filter, the same as leaving the key out. \"None\" matches records with no value. Column: col_bmcrf_status__c"
           },
           "stage": {
             "type": "array",
@@ -1978,7 +1987,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Matches any of the values (a single string is accepted too). Options come from get-filter-options with filterKey \"status\". Column: col_bmcrf_status__c"
+            "description": "Stored in English; the frontend translates the labels. Data team's list (Dec 18, 2026): Approved, Cancelled, Matched, None, On Hold, Processed, Received, Rejected. Matches any of the values (a single string is accepted too). Options come from get-filter-options with filterKey \"status\". \"All\" (any case) means no filter, the same as leaving the key out. \"None\" matches records with no value. Column: col_bmcrf_status__c"
           },
           "stage": {
             "type": "array",
@@ -4263,6 +4272,85 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/auth/update-language": {
+      "post": {
+        "summary": "Save the signed-in user's language (English or Spanish)",
+        "description": "Call when the user switches language. The choice is stored on the user, and `/auth/verify-access` returns it as `preferredLanguage` at the next sign-in, so it survives session expiry. Changes labels only: invoice data is always returned as stored. Any FRP user or admin may call it, for their own account only.\n",
+        "tags": [
+          "Auth"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "language"
+                ],
+                "properties": {
+                  "language": {
+                    "type": "string",
+                    "enum": [
+                      "en",
+                      "es"
+                    ],
+                    "description": "Case-insensitive; stored lowercase."
+                  }
+                }
+              },
+              "example": {
+                "language": "es"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Language saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Language preference saved."
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "preferredLanguage": {
+                          "type": "string",
+                          "enum": [
+                            "en",
+                            "es"
+                          ],
+                          "example": "es"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
           }
         }
       }

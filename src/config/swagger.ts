@@ -188,6 +188,14 @@ const sharedSchemas = {
       email: { type: "string", example: "guido_paladino@cargill.local" },
       role: { type: "string", enum: ["sysadmin", "user"] },
       lastLoginAt: { type: "string", format: "date-time", nullable: true },
+      preferredLanguage: {
+        type: "string",
+        enum: ["en", "es"],
+        nullable: true,
+        description:
+          "Language the user last picked (POST /auth/update-language); null until they pick one, " +
+          "and the frontend then uses its default",
+      },
       appType: { type: "string", example: "FRP" },
     },
   },

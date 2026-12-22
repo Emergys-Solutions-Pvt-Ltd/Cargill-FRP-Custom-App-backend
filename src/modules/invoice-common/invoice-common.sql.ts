@@ -36,6 +36,9 @@ const assertColumn = (column: string): void => {
   if (!COLUMN.test(column)) throw new Error(`Invalid column name: ${column}`);
 };
 
+/** True for NULL, empty and whitespace-only values. */
+const isBlank = (column: string): string => `NULLIF(TRIM(${column}), '') IS NULL`;
+
 /** How a column is selected so the JSON value has the documented type. */
 export const selectExpression = ({ column, type }: Pick<FieldDef, "column" | "type">): string => {
   assertColumn(column);
@@ -86,7 +89,14 @@ export const invoiceWhere = (
 
     if (filter.mode === "multi") {
       const values = query.multi.get(filter.key);
-      if (values?.length) conditions.push(`${filter.column} = ANY(${bind(values)}::text[])`);
+      if (!values?.length) continue;
+      const anyOf = `${filter.column} = ANY(${bind(values)}::text[])`;
+      // The blank option (e.g. "None") also selects NULL and blank rows, which `= ANY` can't.
+      conditions.push(
+        filter.blankValue !== undefined && values.includes(filter.blankValue)
+          ? `(${anyOf} OR ${isBlank(filter.column)})`
+          : anyOf,
+      );
       continue;
     }
 
@@ -153,7 +163,8 @@ export const invoiceCountSql = (
 /**
  * Distinct values of one multi-select filter under the other active filters. Fetches one more
  * than MAX_FILTER_OPTIONS so the caller can tell the list was cut. NULL and blank values are left
- * out because `= ANY(…)` could never select them.
+ * out because `= ANY(…)` could never select them, unless the filter has a `blankValue`: then they
+ * are listed once as that value, which invoiceWhere maps back to them.
  */
 export const filterOptionsSql = (
   invoiceTable: string,
@@ -166,15 +177,28 @@ export const filterOptionsSql = (
   assertColumn(filter.column);
 
   const where = invoiceWhere(app, query, filter.key);
-  return {
-    sql: `
+  const order = `
+    ORDER BY 1
+    LIMIT ${MAX_FILTER_OPTIONS + 1}`;
+
+  if (filter.blankValue === undefined) {
+    return {
+      sql: `
     SELECT DISTINCT ${filter.column} AS "value"
     FROM ${invoiceTable}
     ${where.sql}
-      AND NULLIF(TRIM(${filter.column}), '') IS NOT NULL
-    ORDER BY 1
-    LIMIT ${MAX_FILTER_OPTIONS + 1}`,
-    params: where.params,
+      AND NULLIF(TRIM(${filter.column}), '') IS NOT NULL${order}`,
+      params: where.params,
+    };
+  }
+
+  const blank = `$${where.params.length + 1}::text`;
+  return {
+    sql: `
+    SELECT DISTINCT CASE WHEN ${isBlank(filter.column)} THEN ${blank} ELSE ${filter.column} END AS "value"
+    FROM ${invoiceTable}
+    ${where.sql}${order}`,
+    params: [...where.params, filter.blankValue],
   };
 };
 

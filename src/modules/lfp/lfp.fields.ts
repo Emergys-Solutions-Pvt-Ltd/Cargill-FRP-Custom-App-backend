@@ -1,4 +1,4 @@
-import { defineInvoiceApp } from "../invoice-common/invoice-common.app.js";
+import { defineInvoiceApp, statusFilter } from "../invoice-common/invoice-common.app.js";
 import type { FieldDef, FilterDef, ListFieldDef } from "../invoice-common/invoice-common.types.js";
 
 /**
@@ -25,7 +25,16 @@ export const LFP_LIST_FIELDS = [
 
 /** Filter panel. Figma designs only Status; the others are optional for the frontend. */
 export const LFP_FILTERS = [
-  { key: "status", column: "col_bmcrf_status__c", type: "text", mode: "multi" },
+  statusFilter([
+    "Approved",
+    "Cancelled",
+    "Matched",
+    "None",
+    "On Hold",
+    "Processed",
+    "Received",
+    "Rejected",
+  ]),
   { key: "stage", column: "col_bmcrf_stage__c", type: "text", mode: "multi" },
   {
     key: "countryBusiness",

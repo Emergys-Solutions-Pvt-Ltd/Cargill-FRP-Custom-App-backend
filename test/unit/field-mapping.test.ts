@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
+import { APP_LANGUAGES, PREFERRED_LANGUAGE_COLUMN } from "../../src/modules/auth/auth.types.js";
 import { FP_APP } from "../../src/modules/fp/fp.fields.js";
 import { SEARCH_VECTOR } from "../../src/modules/invoice-common/invoice-common.sql.js";
 import type {
@@ -103,3 +104,27 @@ for (const app of [RSO_APP, FP_APP, LFP_APP] as InvoiceApp[]) {
     });
   });
 }
+
+describe("saved language column matches db/init/04_user_preferences.sql", () => {
+  const sql = readFileSync(
+    new URL("../../db/init/04_user_preferences.sql", import.meta.url),
+    "utf8",
+  );
+
+  it("adds the column the auth module reads and writes", () => {
+    assert.match(
+      sql,
+      new RegExp(
+        `ALTER TABLE gold\\.tbl_app_user\\s+ADD COLUMN IF NOT EXISTS ${PREFERRED_LANGUAGE_COLUMN} varchar\\(2\\)`,
+      ),
+    );
+  });
+
+  it("allows exactly the languages the API accepts", () => {
+    const allowed = sql.match(/CHECK \(\w+ IN \(([^)]*)\)\)/)?.[1];
+    assert.deepEqual(
+      allowed?.split(",").map((v) => v.trim().replace(/'/g, "")),
+      [...APP_LANGUAGES],
+    );
+  });
+});

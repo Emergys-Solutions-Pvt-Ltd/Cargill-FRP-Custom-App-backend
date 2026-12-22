@@ -50,6 +50,16 @@ export interface FilterDef {
   readonly type: FieldType;
   readonly mode: "multi" | "dateRange";
   readonly note?: string;
+  /**
+   * `multi` only. A value meaning "no filter" (e.g. `All`), matched case-insensitively: if the
+   * request lists it, the filter is ignored, the same as leaving the key out.
+   */
+  readonly allValue?: string;
+  /**
+   * `multi` only. The option shown for rows with no value (e.g. `None`): filter-options lists it
+   * when NULL or blank rows exist, and selecting it matches those rows (and any stored as this text).
+   */
+  readonly blankValue?: string;
 }
 
 export type SortDir = "asc" | "desc";
