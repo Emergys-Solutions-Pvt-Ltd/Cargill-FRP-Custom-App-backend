@@ -6,26 +6,44 @@ import cors from "cors";
 import helmet from "helmet";
 import { rateLimit } from "express-rate-limit";
 import { pinoHttp } from "pino-http";
-import swaggerUi from "swagger-ui-express";
 import apiRouter from "./routes/index.js";
 import errorHandler from "./middlewares/errorHandler.js";
 import { responseHelper } from "./middlewares/responseHelper.js";
 import logger from "./utils/logger.js";
 import { MESSAGES } from "./constants/message.constants.js";
 import { swaggerSpec } from "./config/swagger.js";
-import { getConfig, LOCAL_ENVS } from "./config/env.config.js";
+import { swaggerUiHandlers } from "./config/swagger-ui.js";
+import { DEFAULT_CORS_ORIGINS, getConfig } from "./config/env.config.js";
 
 const config = getConfig();
 const app: Express = express();
 
-if (config.corsOrigins === true && !LOCAL_ENVS.has(config.env?.trim().toLowerCase() ?? "")) {
-  logger.warn("CORS_ORIGINS is not set: allowing requests from any origin");
+if (config.corsOrigins === DEFAULT_CORS_ORIGINS) {
+  logger.warn(
+    { origins: DEFAULT_CORS_ORIGINS },
+    "CORS_ORIGINS is not set: only allowing the default frontends",
+  );
 }
 
 // Client IPs (rate limiting, logs) come from X-Forwarded-For only for the configured proxy hops.
 app.set("trust proxy", config.trustProxy);
 
-app.use(helmet({ contentSecurityPolicy: false }));
+// The API returns JSON, so its pages may load nothing and be framed by nobody. Swagger UI and local
+// file links, which do render in a browser, set their own policy.
+app.use(
+  helmet({
+    contentSecurityPolicy: {
+      useDefaults: false,
+      directives: {
+        defaultSrc: ["'none'"],
+        baseUri: ["'none'"],
+        formAction: ["'none'"],
+        frameAncestors: ["'none'"],
+      },
+    },
+    xFrameOptions: { action: "deny" },
+  }),
+);
 app.use(cors({ origin: config.corsOrigins === true ? true : [...config.corsOrigins] }));
 app.use(compression());
 app.use(express.json({ limit: config.jsonBodyLimit }));
@@ -73,29 +91,10 @@ const allowSignInPopup: RequestHandler = (_req, res, next) => {
   next();
 };
 
-const { swaggerOAuth } = config;
-app.use(
-  "/api-docs",
-  allowSignInPopup,
-  swaggerUi.serve,
-  swaggerUi.setup(swaggerSpec, {
-    customSiteTitle: "Cargill FRP API Docs",
-    swaggerOptions: {
-      persistAuthorization: true,
-      ...(swaggerOAuth && {
-        // Public client: PKCE, no secret. Redirect: <API>/api-docs/oauth2-redirect.html
-        oauth: {
-          clientId: swaggerOAuth.clientId,
-          scopes: [swaggerOAuth.scope],
-          usePkceWithAuthorizationCodeGrant: true,
-        },
-      }),
-    },
-  }),
-);
+app.use("/api-docs", allowSignInPopup, ...swaggerUiHandlers(config.swaggerOAuth));
 
 app.use((_req, res, next) => {
-  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("Cache-Control", "no-cache, no-store");
   res.setHeader("Pragma", "no-cache");
   next();
 });

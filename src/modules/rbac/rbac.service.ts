@@ -1,5 +1,12 @@
+import type { Id } from "../../types/common.js";
 import { buildPagination } from "../invoice-common/invoice-common.sql.js";
-import { addUserModel, deleteUsersModel, editUserModel, listUsersModel } from "./rbac.model.js";
+import {
+  addUserModel,
+  deleteUsersModel,
+  editUserModel,
+  findUserIdsByGuid,
+  listUsersModel,
+} from "./rbac.model.js";
 import type {
   AddUserInput,
   AddUserResult,
@@ -9,6 +16,16 @@ import type {
   GetUsersBody,
   UserPage,
 } from "./rbac.types.js";
+
+/** Turns request ids (GUID or col_user_id) into col_user_ids. Null if a GUID matches no user. */
+const resolveUserIds = async (ids: readonly Id[]): Promise<string[] | null> => {
+  const guids = ids.map(String).filter((id) => id.includes("-"));
+  if (guids.length === 0) return ids.map(String);
+
+  const byGuid = await findUserIdsByGuid(guids);
+  if (guids.some((guid) => !byGuid.has(guid))) return null;
+  return ids.map((id) => byGuid.get(String(id)) ?? String(id));
+};
 
 /** Admin › Access Control list. */
 export const getUsersService = async (body: GetUsersBody): Promise<UserPage> => {
@@ -33,13 +50,16 @@ export const addUserService = async (input: AddUserInput): Promise<AddUserResult
  * under row locks.
  */
 export const editUserService = async (input: EditUserInput): Promise<EditUserResult> => {
-  if (String(input.userId) === input.callerUserId) {
+  const userId = (await resolveUserIds([input.userId]))?.[0];
+  if (userId === undefined) return { error: "USER_NOT_FOUND" };
+
+  if (userId === input.callerUserId) {
     if (input.roleCode === "user") return { error: "CANNOT_CHANGE_OWN_ROLE" };
     if (input.email !== undefined && input.email !== input.updatedBy.toLowerCase()) {
       return { error: "CANNOT_CHANGE_OWN_EMAIL" };
     }
   }
-  return editUserModel(input);
+  return editUserModel({ ...input, userId });
 };
 
 /**
@@ -48,9 +68,11 @@ export const editUserService = async (input: EditUserInput): Promise<EditUserRes
  * next request on every instance (`authorize` reads tbl_app_user on each request).
  */
 export const deleteUsersService = async (
-  userIds: readonly number[],
+  ids: readonly Id[],
   callerUserId: string,
 ): Promise<DeleteUsersResult> => {
-  if (userIds.some((id) => String(id) === callerUserId)) return { error: "CANNOT_DELETE_SELF" };
+  const userIds = await resolveUserIds(ids);
+  if (!userIds) return { error: "USERS_NOT_FOUND" };
+  if (userIds.includes(callerUserId)) return { error: "CANNOT_DELETE_SELF" };
   return deleteUsersModel(userIds, callerUserId);
 };

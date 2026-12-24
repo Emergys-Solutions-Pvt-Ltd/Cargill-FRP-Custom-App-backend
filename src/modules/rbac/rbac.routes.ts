@@ -155,7 +155,10 @@ router.post("/add-user", ...admin, validate(addUserSchema), addUser);
  *             required: [userId]
  *             minProperties: 2
  *             properties:
- *               userId: { type: integer, example: 2 }
+ *               userId:
+ *                 oneOf: [{ type: string, format: uuid }, { type: integer }]
+ *                 description: The user's `userGuid`. The numeric `userId` still works but is deprecated.
+ *                 example: "3f2b8c1e-5d47-4a90-9c36-0b7e1f2a4d58"
  *               roleCode:
  *                 type: string
  *                 enum: [sysadmin, user]
@@ -262,8 +265,10 @@ router.post("/edit-user", ...admin, validate(editUserSchema), editUser);
  *                 minItems: 1
  *                 maxItems: 100
  *                 uniqueItems: true
- *                 items: { type: integer }
- *                 example: [2, 3]
+ *                 items:
+ *                   oneOf: [{ type: string, format: uuid }, { type: integer }]
+ *                 description: The users' `userGuid`s. Numeric `userId`s still work but are deprecated.
+ *                 example: ["3f2b8c1e-5d47-4a90-9c36-0b7e1f2a4d58"]
  *     responses:
  *       200:
  *         description: Users deleted

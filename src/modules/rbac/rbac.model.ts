@@ -79,6 +79,17 @@ const usersOrderBy = (sort: GetUsersBody["sort"]): string => {
   return `ORDER BY ${[...parts, "col_user_id ASC"].join(", ")}`;
 };
 
+/** col_user_id by GUID, for the given (lowercase) GUIDs. A GUID that matches no user is left out. */
+export const findUserIdsByGuid = async (guids: readonly string[]): Promise<Map<string, string>> => {
+  const result = await getPool().query<{ userId: string; userGuid: string }>(
+    `SELECT col_user_id::text AS "userId", col_user_guid::text AS "userGuid"
+     FROM   ${appUserTable()}
+     WHERE  col_user_guid::text = ANY($1::text[])`,
+    [guids],
+  );
+  return new Map(result.rows.map((row) => [row.userGuid, row.userId]));
+};
+
 /** One page of users plus the total, with search, role filter and sort applied. */
 export const listUsersModel = async (
   body: GetUsersBody,
@@ -246,10 +257,10 @@ export const editUserModel = async ({
  * remain; the service already keeps the caller off the list, this holds even without it).
  */
 export const deleteUsersModel = async (
-  userIds: readonly number[],
+  userIds: readonly string[],
   callerUserId: string,
 ): Promise<DeleteUsersModelResult> => {
-  const targetIds = new Set(userIds.map(String));
+  const targetIds = new Set(userIds);
 
   return withTransaction<DeleteUsersModelResult>(async (client) => {
     const locked = await lockUsersForChange(client, [callerUserId, ...targetIds]);

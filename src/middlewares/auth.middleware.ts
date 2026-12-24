@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import jwt from "jsonwebtoken";
 import type { GetPublicKeyOrSecret, JwtPayload, VerifyOptions } from "jsonwebtoken";
 import jwksClient from "jwks-rsa";
@@ -52,6 +53,16 @@ const verifyToken = (token: string, options: VerifyOptions): Promise<JwtPayload>
     });
   });
 
+/**
+ * Identifies one access token, to refuse it after sign-out: a hash of its signed part
+ * (`header.payload`). The signature is left out because its last character can be altered
+ * without making the token invalid, which would give a signed-out token a new id.
+ */
+export const tokenIdOf = (token: string): string =>
+  createHash("sha256")
+    .update(token.slice(0, token.lastIndexOf(".")))
+    .digest("hex");
+
 /** Header read instead of a token while AUTH_DEV_BYPASS is on (local development only). */
 export const DEV_USER_HEADER = "x-dev-user-email";
 
@@ -67,6 +78,7 @@ const devBypassEmail = (header: string | string[] | undefined): string | undefin
 /**
  * Verifies the Azure AD Bearer token (RS256, v1.0 issuer) and attaches the decoded
  * payload to `req.user`, with `req.user.email` copied from the `unique_name` claim.
+ * It doesn't know about sign-out: `authorize` refuses revoked tokens, so every route needs both.
  *
  * With AUTH_DEV_BYPASS=true (NODE_ENV=development only, enforced by env.config), a request
  * without a Bearer token may name its user in `X-Dev-User-Email`. A token always wins, and
@@ -111,6 +123,6 @@ export const authenticateJwt = asyncWrapper(async (req, res, next) => {
     return res.sendResponse(MESSAGES.unauthorized);
   }
 
-  req.user = { ...decoded, email } satisfies AuthUser;
+  req.user = { ...decoded, email, tokenId: tokenIdOf(token) } satisfies AuthUser;
   return next();
 });

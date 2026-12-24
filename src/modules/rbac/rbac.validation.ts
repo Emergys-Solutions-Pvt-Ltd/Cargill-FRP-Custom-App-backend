@@ -14,7 +14,20 @@ const phoneNo = () =>
       "string.pattern.base": "Mobile number must be 7–15 digits, optionally starting with +",
     });
 const workLocation = () => Joi.string().trim().max(50);
-const userId = () => Joi.number().integer().positive();
+/**
+ * The user's GUID, which can't be guessed, or the sequential col_user_id that clients sent before
+ * GUIDs were accepted. New code should send the GUID.
+ */
+const userId = () =>
+  Joi.alternatives()
+    .try(
+      Joi.number().integer().positive(),
+      Joi.string()
+        .trim()
+        .lowercase()
+        .pattern(/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/),
+    )
+    .messages({ "alternatives.match": "{{#label}} must be a user GUID or a positive integer" });
 /** Case-insensitive; stored lowercase to satisfy chk_app_user_role. */
 const role = () => Joi.string().trim().lowercase().valid("sysadmin", "user");
 /**

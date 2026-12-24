@@ -1,5 +1,5 @@
 import { getConfig } from "../../config/env.config.js";
-import { recordLoginModel, updateLanguageModel } from "./auth.model.js";
+import { recordLoginModel, revokeTokenModel, updateLanguageModel } from "./auth.model.js";
 import type { AppLanguage, LanguagePreference, UserProfile } from "./auth.types.js";
 
 /**
@@ -10,6 +10,13 @@ export const verifyAccessService = async (email: string): Promise<UserProfile | 
   const user = await recordLoginModel(email);
   return user ? { ...user, appType: getConfig().appType } : null;
 };
+
+/** Signs the caller out: their current token stops working before it expires. */
+export const logoutService = async (
+  userId: string,
+  tokenId: string,
+  expiresAt: number,
+): Promise<void> => revokeTokenModel(userId, tokenId, expiresAt);
 
 /** Saves the caller's language. Null if the user no longer exists. */
 export const updateLanguageService = async (

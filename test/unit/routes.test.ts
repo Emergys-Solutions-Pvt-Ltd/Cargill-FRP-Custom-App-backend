@@ -13,8 +13,8 @@ import rsoRoutes from "../../src/modules/rso/rso.routes.js";
 
 /**
  * FRP is a read-only archive: the apps and attachments expose read endpoints only (POST with a
- * JSON body, by convention), and the only writes are Admin user management and each user's own
- * language. Guards against a write endpoint creeping into an app module, and against an endpoint
+ * JSON body, by convention), and the only writes are Admin user management, each user's own
+ * language and signing out. Guards against a write endpoint creeping into an app module, and against an endpoint
  * without Swagger docs.
  */
 
@@ -71,8 +71,12 @@ describe("API surface", () => {
     ]);
   });
 
-  it("auth exposes sign-in and the user's own language, nothing else", () => {
-    assert.deepEqual(endpoints(authRoutes), ["POST /update-language", "POST /verify-access"]);
+  it("auth exposes sign-in, sign-out and the user's own language, nothing else", () => {
+    assert.deepEqual(endpoints(authRoutes), [
+      "POST /logout",
+      "POST /update-language",
+      "POST /verify-access",
+    ]);
   });
 
   it("health exposes only GET probes: liveness (and its alias), full check and DB readiness", () => {

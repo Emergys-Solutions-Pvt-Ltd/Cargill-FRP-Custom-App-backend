@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { validateEnv } from "../../src/config/env.config.js";
+import { DEFAULT_CORS_ORIGINS, validateEnv } from "../../src/config/env.config.js";
 
 /**
  * Cargill's deployment only injects the variables infra defines: DB_* and the bucket as
@@ -66,7 +66,11 @@ describe("env config", () => {
   });
 
   it("points Swagger's Azure AD sign-in at the tenant and this API's own scope", () => {
-    const config = validateEnv({ ...db, AZURE_AD_TENANT_ID: "tenant-1", AZURE_AD_CLIENT_ID: "api-1" });
+    const config = validateEnv({
+      ...db,
+      AZURE_AD_TENANT_ID: "tenant-1",
+      AZURE_AD_CLIENT_ID: "api-1",
+    });
     assert.deepEqual(config.swaggerOAuth, {
       clientId: "api-1",
       scope: "api://api-1/.default",
@@ -98,11 +102,20 @@ describe("env config", () => {
     ]);
   });
 
-  it("allows any origin in production when CORS_ORIGINS is unset, blank or *", () => {
-    for (const CORS_ORIGINS of [undefined, "", " , ", "*", "/"]) {
-      const config = validateEnv({ ...db, NODE_ENV: "production", CORS_ORIGINS });
-      assert.equal(config.corsOrigins, true, `CORS_ORIGINS=${String(CORS_ORIGINS)}`);
+  it("never allows any origin in a deployment, even when CORS_ORIGINS is unset, blank or *", () => {
+    for (const NODE_ENV of ["production", "stage", undefined]) {
+      for (const CORS_ORIGINS of [undefined, "", " , ", "*", "/"]) {
+        const config = validateEnv({ ...db, NODE_ENV, CORS_ORIGINS });
+        assert.equal(config.corsOrigins, DEFAULT_CORS_ORIGINS, `${NODE_ENV} ${CORS_ORIGINS}`);
+      }
     }
+    assert.ok(
+      DEFAULT_CORS_ORIGINS.every((origin) => /^https:\/\/[a-z.]+\.cglcloud\.in$/.test(origin)),
+    );
+  });
+
+  it("allows any origin in development when CORS_ORIGINS is unset", () => {
+    assert.equal(validateEnv({ ...db, NODE_ENV: "development" }).corsOrigins, true);
   });
 
   it("keeps an explicit STORAGE_DRIVER=local even with a bucket configured", () => {

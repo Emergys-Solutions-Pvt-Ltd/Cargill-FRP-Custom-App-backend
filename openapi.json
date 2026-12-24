@@ -2797,8 +2797,17 @@
                 "minProperties": 2,
                 "properties": {
                   "userId": {
-                    "type": "integer",
-                    "example": 2
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      {
+                        "type": "integer"
+                      }
+                    ],
+                    "description": "The user's `userGuid`. The numeric `userId` still works but is deprecated.",
+                    "example": "3f2b8c1e-5d47-4a90-9c36-0b7e1f2a4d58"
                   },
                   "roleCode": {
                     "type": "string",
@@ -2992,11 +3001,19 @@
                     "maxItems": 100,
                     "uniqueItems": true,
                     "items": {
-                      "type": "integer"
+                      "oneOf": [
+                        {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        {
+                          "type": "integer"
+                        }
+                      ]
                     },
+                    "description": "The users' `userGuid`s. Numeric `userId`s still work but are deprecated.",
                     "example": [
-                      2,
-                      3
+                      "3f2b8c1e-5d47-4a90-9c36-0b7e1f2a4d58"
                     ]
                   }
                 }
@@ -4246,7 +4263,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid token",
+            "description": "Missing or invalid token, or a token the user has signed out with",
             "content": {
               "application/json": {
                 "schema": {
@@ -4272,6 +4289,43 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "summary": "Sign out — stop the current token from working",
+        "description": "Call when the user signs out, before redirecting to Microsoft's sign-out page. The token sent with this request is refused (401) from then on, even though it hasn't expired. Other devices stay signed in, and the user can sign in again straight away. No request body.\n",
+        "tags": [
+          "Auth"
+        ],
+        "responses": {
+          "200": {
+            "description": "Signed out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Signed out successfully."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           }
         }
       }
