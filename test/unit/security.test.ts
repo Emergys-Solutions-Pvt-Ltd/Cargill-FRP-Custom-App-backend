@@ -241,6 +241,11 @@ describe("findings 04, 06, 07, 08: response headers", () => {
     }
   });
 
+  it("keeps Swagger UI's server URL relative, so it works behind the gateway", async () => {
+    const init = await (await fetch(`${base}/api-docs/swagger-ui-init.js`)).text();
+    assert.match(init, /"servers": \[\s*\{\s*"url": "\.\."/);
+  });
+
   it("allows only the known frontends when CORS_ORIGINS isn't set", async () => {
     const allowedOrigin = async (origin: string) =>
       (await fetch(`${base}/health`, { headers: { Origin: origin } })).headers.get(

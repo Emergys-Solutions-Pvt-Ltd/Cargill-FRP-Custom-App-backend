@@ -5,6 +5,9 @@ import swaggerUi from "swagger-ui-express";
 import type { SwaggerOAuthConfig } from "./env.config.js";
 import { swaggerSpec } from "./swagger.js";
 
+/** Relative to the page (<API>/api-docs/), so "Try it out" keeps any path prefix the gateway adds. */
+const swaggerUiSpec = { ...swaggerSpec, servers: [{ url: ".." }] };
+
 /** The one inline `style="…"` in swagger-ui-express's page, which hides its icon sprite. */
 const SPRITE_STYLE = 'style="position:absolute;width:0;height:0"';
 
@@ -21,7 +24,7 @@ const inlineStyleHashes = (html: string): string[] =>
 export const swaggerUiHandlers = (oauth: SwaggerOAuthConfig | undefined): RequestHandler[] => {
   // Also prepares swagger-ui-init.js, which swaggerUi.serve sends.
   const html = swaggerUi
-    .generateHTML(swaggerSpec, {
+    .generateHTML(swaggerUiSpec, {
       customSiteTitle: "Cargill FRP API Docs",
       swaggerOptions: {
         persistAuthorization: true,
