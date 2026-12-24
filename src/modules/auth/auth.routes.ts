@@ -2,10 +2,13 @@ import { Router } from "express";
 import { authenticateJwt } from "../../middlewares/auth.middleware.js";
 import { authorize } from "../../middlewares/authorize.middleware.js";
 import { validate } from "../../middlewares/validate.middleware.js";
-import { updateLanguage, verifyUserAccess } from "./auth.controller.js";
+import { logout, updateLanguage, verifyUserAccess } from "./auth.controller.js";
 import { updateLanguageSchema } from "./auth.schema.js";
 
 const router: Router = Router();
+
+/** Any FRP user or admin. */
+const anyUser = [authenticateJwt, authorize("user", "sysadmin")];
 
 /**
  * @swagger
@@ -28,7 +31,7 @@ const router: Router = Router();
  *                 message: { type: string, example: "Access verified successfully" }
  *                 data: { $ref: '#/components/schemas/UserProfile' }
  *       401:
- *         description: Missing or invalid token
+ *         description: Missing or invalid token, or a token the user has signed out with
  *         content:
  *           application/json:
  *             schema: { $ref: '#/components/schemas/ApiError' }
@@ -40,7 +43,32 @@ const router: Router = Router();
  *             schema: { $ref: '#/components/schemas/ApiError' }
  *             example: { success: false, message: "Forbidden access" }
  */
-router.post("/verify-access", authenticateJwt, verifyUserAccess);
+router.post("/verify-access", ...anyUser, verifyUserAccess);
+
+/**
+ * @swagger
+ * /auth/logout:
+ *   post:
+ *     summary: Sign out — stop the current token from working
+ *     description: >
+ *       Call when the user signs out, before redirecting to Microsoft's sign-out page. The token sent
+ *       with this request is refused (401) from then on, even though it hasn't expired. Other
+ *       devices stay signed in, and the user can sign in again straight away. No request body.
+ *     tags: [Auth]
+ *     responses:
+ *       200:
+ *         description: Signed out
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success: { type: boolean, example: true }
+ *                 message: { type: string, example: "Signed out successfully." }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ */
+router.post("/logout", ...anyUser, logout);
 
 /**
  * @swagger
@@ -84,12 +112,6 @@ router.post("/verify-access", authenticateJwt, verifyUserAccess);
  *       403: { $ref: '#/components/responses/Forbidden' }
  *       422: { $ref: '#/components/responses/ValidationError' }
  */
-router.post(
-  "/update-language",
-  authenticateJwt,
-  authorize("user", "sysadmin"),
-  validate(updateLanguageSchema),
-  updateLanguage,
-);
+router.post("/update-language", ...anyUser, validate(updateLanguageSchema), updateLanguage);
 
 export default router;

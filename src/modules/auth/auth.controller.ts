@@ -1,7 +1,7 @@
 import type { ParamsDictionary } from "express-serve-static-core";
 import { MESSAGES } from "../../constants/message.constants.js";
 import asyncWrapper from "../../utils/asyncWrapper.js";
-import { updateLanguageService, verifyAccessService } from "./auth.service.js";
+import { logoutService, updateLanguageService, verifyAccessService } from "./auth.service.js";
 import type { UpdateLanguageBody } from "./auth.types.js";
 
 /**
@@ -19,6 +19,21 @@ export const verifyUserAccess = asyncWrapper(async (req, res) => {
   if (!user) return res.sendResponse(MESSAGES.forbidden);
 
   return res.sendResponse(MESSAGES.accessVerified, user);
+});
+
+/**
+ * POST /auth/logout
+ *
+ * Called by the frontend just before it signs out of Microsoft. Azure AD can't take back an access
+ * token it has issued, so without this a copied token would keep working until it expires. No body.
+ */
+export const logout = asyncWrapper(async (req, res) => {
+  const { userId, tokenId, exp } = req.user ?? {};
+  if (!userId) return res.sendResponse(MESSAGES.unauthorized);
+
+  // There is no token to revoke when signed in with the dev-bypass header.
+  if (tokenId) await logoutService(userId, tokenId, exp ?? Number.MAX_SAFE_INTEGER);
+  return res.sendResponse(MESSAGES.loggedOut);
 });
 
 /**

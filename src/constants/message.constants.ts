@@ -69,6 +69,11 @@ export const MESSAGES = {
     statusCode: 200,
     messageText: "Access verified successfully",
   },
+  loggedOut: {
+    statusFlag: true,
+    statusCode: 200,
+    messageText: "Signed out successfully.",
+  },
   languageUpdated: {
     statusFlag: true,
     statusCode: 200,

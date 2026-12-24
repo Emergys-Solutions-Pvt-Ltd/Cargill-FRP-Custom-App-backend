@@ -10,6 +10,8 @@ export type AppRole = "sysadmin" | "user";
 export interface AuthUser extends JwtPayload {
   unique_name?: string;
   email: string;
+  /** Identifies this access token (see tokenIdOf). Absent with the dev-bypass header. */
+  tokenId?: string;
   /** tbl_app_user.col_user_id (BIGINT, as a string). */
   userId?: string;
   /** col_user_name, or the email when the name is empty. */

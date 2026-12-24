@@ -88,7 +88,7 @@ export const editUser = handler<EditUserBody>(async (req, res) => {
 
 /**
  * POST /rbac/delete-users
- * Body: { userIds: number[] } — hard delete, all or nothing, never the caller.
+ * Body: { userIds: (GUID | number)[] } — hard delete, all or nothing, never the caller.
  */
 export const deleteUsers = handler<DeleteUsersBody>(async (req, res) => {
   const callerUserId = req.user?.userId;

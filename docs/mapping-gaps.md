@@ -25,6 +25,11 @@ contradicts itself or looks like a typo, and Change Owner (below).
 shared environments. It adds `col_preferred_language varchar(2)`, NULL or `en`/`es`. The API reads it
 at sign-in and writes it from `POST /auth/update-language`.
 
+**New column for sign-out** (Blueinfy security report, Dec 2026, finding 03): run
+[`db/init/05_revoked_tokens.sql`](../db/init/05_revoked_tokens.sql) on `gold.tbl_app_user` in the
+shared environments. It adds `col_revoked_tokens jsonb`, empty by default. `POST /auth/logout` writes
+to it, and every request checks it.
+
 **Status values:** the API lists each app's statuses from the data, so new values appear without a
 code change. Invoices with no status are offered as `None`. Please confirm that `None` in the
 Dec 18 status list (`STATUS_FP.xlsx`) means an empty status rather than the text "None"; the API

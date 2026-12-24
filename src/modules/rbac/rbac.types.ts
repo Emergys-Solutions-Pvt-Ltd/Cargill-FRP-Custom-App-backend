@@ -1,5 +1,5 @@
 import type { AppRole } from "../../types/auth.js";
-import type { ErrorResult } from "../../types/common.js";
+import type { ErrorResult, Id } from "../../types/common.js";
 import type { Pagination, SortDir } from "../invoice-common/invoice-common.types.js";
 
 // ─── Request bodies (shapes guaranteed by rbac.validation.ts) ──────────────────
@@ -34,7 +34,8 @@ export interface AddUserBody {
 
 /** "Edit User" form. Only the fields sent are changed; at least one is required. */
 export interface EditUserBody {
-  userId: number;
+  /** The user's GUID (preferred) or col_user_id. */
+  userId: Id;
   /** Lowercased by Joi. Can't be changed on your own account. */
   roleCode?: AppRole;
   userName?: string;
@@ -51,7 +52,8 @@ export interface EditUserBody {
 
 /** Delete the selected users (hard delete). */
 export interface DeleteUsersBody {
-  userIds: number[];
+  /** Each one a GUID (preferred) or col_user_id. */
+  userIds: Id[];
 }
 
 // ─── Model inputs and results ──────────────────────────────────────────────────

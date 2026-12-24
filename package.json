@@ -66,6 +66,9 @@
     "typescript-eslint": "^8.73.0"
   },
   "overrides": {
-    "body-parser": "2.4.0"
+    "body-parser": "2.4.0",
+    "swagger-jsdoc": {
+      "glob": "^14.0.6"
+    }
   }
 }

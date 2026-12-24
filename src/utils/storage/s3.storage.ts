@@ -24,6 +24,8 @@ export const createS3Storage = (): FileStorage => ({
       Key: key,
       ResponseContentType: contentType,
       ResponseContentDisposition: contentDisposition(disposition, fileName),
+      // Keeps invoice files out of the browser's disk cache.
+      ResponseCacheControl: "private, no-cache, no-store",
     });
     const url = await getSignedUrl(getClient(), command, { expiresIn: fileUrlTtlSeconds });
 

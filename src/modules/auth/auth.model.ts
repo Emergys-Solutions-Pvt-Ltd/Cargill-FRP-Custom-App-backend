@@ -1,5 +1,5 @@
 import getPool from "../../config/db.js";
-import { appUserTable } from "../../config/tables.js";
+import { appUserTable, REVOKED_TOKENS_COLUMN } from "../../config/tables.js";
 import { PREFERRED_LANGUAGE_COLUMN } from "./auth.types.js";
 import type { AppLanguage, UserProfileRow } from "./auth.types.js";
 
@@ -26,6 +26,27 @@ export const recordLoginModel = async (email: string): Promise<UserProfileRow | 
     [email],
   );
   return result.rows[0];
+};
+
+/**
+ * Refuses this token from now on, on every API instance (`authorize` reads the column on each
+ * request). Tokens that have expired by themselves are dropped, so the column stays small.
+ */
+export const revokeTokenModel = async (
+  userId: string,
+  tokenId: string,
+  expiresAt: number,
+): Promise<void> => {
+  await getPool().query(
+    `UPDATE ${appUserTable()} AS u
+     SET    ${REVOKED_TOKENS_COLUMN} = jsonb_build_object($2::text, $3::bigint) || COALESCE(
+              (SELECT jsonb_object_agg(t.key, t.value)
+               FROM   jsonb_each_text(u.${REVOKED_TOKENS_COLUMN}) AS t
+               WHERE  t.value::bigint > EXTRACT(EPOCH FROM now())),
+              '{}'::jsonb)
+     WHERE  u.col_user_id = $1`,
+    [userId, tokenId, expiresAt],
+  );
 };
 
 /**

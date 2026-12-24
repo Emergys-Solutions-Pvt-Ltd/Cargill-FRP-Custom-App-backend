@@ -40,9 +40,10 @@ export const getLocalFile = asyncWrapper(async (req, res) => {
 
   res.setHeader("Content-Type", getContentTypeFromExtension(params.name));
   res.setHeader("Content-Disposition", contentDisposition(params.disposition, params.name));
-  res.setHeader("Cache-Control", "private, no-store");
+  res.setHeader("Cache-Control", "private, no-cache, no-store");
   // Let the frontend (another origin) show the file in an iframe, as it would an S3 URL.
   res.removeHeader("X-Frame-Options");
+  res.removeHeader("Content-Security-Policy");
   res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
 
   await new Promise<void>((resolve, reject) => {
