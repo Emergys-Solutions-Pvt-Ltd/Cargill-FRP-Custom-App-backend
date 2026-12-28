@@ -69,6 +69,16 @@ describe("frp_ddl.sql parsing", () => {
   });
 });
 
+describe("landing CUIT", () => {
+  // col_bmcrf_cuit__c also exists and is text, so the DDL checks below can't catch a mix-up.
+  for (const app of [RSO_APP, FP_APP] as InvoiceApp[]) {
+    it(`${app.code} reads the formula column`, () => {
+      const cuit = app.listFields.find((f) => f.key === "cuit");
+      assert.equal(cuit?.column, "col_bmcrf_cuit_formula__c");
+    });
+  }
+});
+
 for (const app of [RSO_APP, FP_APP, LFP_APP] as InvoiceApp[]) {
   describe(`${app.code} definition matches frp_ddl.sql`, () => {
     const { invoice, ccpp } = app.tables;

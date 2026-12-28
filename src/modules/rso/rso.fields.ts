@@ -21,7 +21,8 @@ export const RSO_LIST_FIELDS = [
   { key: "secondInvoiceNumber", column: "col_bmcrf_2_invoice_number__c", type: "text" },
   { key: "countryStation", column: "col_bmcrf_country_stations__c", type: "text" },
   { key: "vendorName", column: "col_bmcrf_vendor_name__c", type: "text" },
-  { key: "cuit", column: "col_bmcrf_cuit__c", type: "text" },
+  // Not col_bmcrf_cuit__c: that holds a Salesforce record id.
+  { key: "cuit", column: "col_bmcrf_cuit_formula__c", type: "text" },
 ] as const satisfies readonly ListFieldDef[];
 
 /** Filter panel. Figma designs only Status; the others are optional for the frontend. */
@@ -57,7 +58,6 @@ export const RSO_DETAIL_FIELDS = [
   { key: "invoiceId", column: "col_name", type: "text" },
   { key: "firstInvoiceNumber", column: "col_bmcrf_1_invoice_number__c", type: "text" },
   { key: "secondInvoiceNumber", column: "col_bmcrf_2_invoice_number__c", type: "text" },
-  // Same choice as FP's sheet (Details uses the CUIT formula). tbl_ros_invoice also has col_bmcrf_cuit__c.
   { key: "cuit", column: "col_bmcrf_cuit_formula__c", type: "text", note: PROVISIONAL },
   { key: "vendorLegalName", column: "col_bmcrf_vendor_name__c", type: "text" },
   { key: "invoiceDate", column: "col_bmcrf_invoice_date__c", type: "date" },

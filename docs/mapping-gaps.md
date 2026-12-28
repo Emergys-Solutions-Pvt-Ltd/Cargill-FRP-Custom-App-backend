@@ -41,20 +41,19 @@ values have no trailing spaces.
 Where the Dec 8 sheet differs from what the API returns today. The remap will follow the sheet; the
 rows marked **?** need an answer first.
 
-| App, tab    | Field                                    | API today                                      | Dec 8 sheet                                                                                                      |
-| ----------- | ---------------------------------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| RSO landing | Reception Date                           | Not returned                                   | `col_bmcrf_reception_date_time__c`                                                                               |
-| RSO landing | CUIT **?**                               | `col_bmcrf_cuit__c`                            | API name `BMCRF_CUIT__c`, but the column given is `col_bmcrf_cuit_formula__c` (the one in the RSO search vector) |
-| RSO Details | Commercial                               | `col_bmcrf_is_commercial_approval_required__c` | `col_bmcrf_logistica__c`                                                                                         |
-| RSO Details | Settlement Number                        | `col_bmcrf_settlement_number__c`               | Not in the sheet                                                                                                 |
-| RSO CCPP    | CBS Observation / CBS OBS Question **?** | `cbs_observation` / `ccpp_cbs_observation`     | The "ROS CCPP" sheet has the reverse; the "Mapping Sheet by Nikita" agrees with the API                          |
-| LFP landing | Reception Date                           | Not returned                                   | `col_bmcrf_reception_date_time__c`                                                                               |
-| LFP Details | Tax Id **?**                             | `col_bmcrf_tax_id__c`                          | API name `BMCRF_Tax_ID__c`, but the column given is `BMCRF_CUIT_Formula__c`                                      |
-| LFP Details | Application - Settlement                 | `col_bmcrf_settlement_date__c` (guess)         | `col_bmcrf_pre_settlement_number__c`                                                                             |
-| LFP Details | High Priority, Total Price               | Returned                                       | Listed, marked "missing on page"                                                                                 |
-| LFP CCPP    | Transportista                            | `col_bmcrf_transportista__c`                   | `col_bmcrf_vendor_name__c`                                                                                       |
-| LFP CCPP    | CBS Observation / CBS Obs Questions      | `cbs_observation` / `ccpp_cbs_observation`     | The reverse (both sheets agree)                                                                                  |
-| LFP CCPP    | Toneladas **?**                          | `col_bmcrf_tn_soe__c`                          | API name `BMCRF_TN_SOE__c`, column written as `col_bmcrf_km_soe__c` (typo?)                                      |
+| App, tab    | Field                                    | API today                                      | Dec 8 sheet                                                                             |
+| ----------- | ---------------------------------------- | ---------------------------------------------- | --------------------------------------------------------------------------------------- |
+| RSO landing | Reception Date                           | Not returned                                   | `col_bmcrf_reception_date_time__c`                                                      |
+| RSO Details | Commercial                               | `col_bmcrf_is_commercial_approval_required__c` | `col_bmcrf_logistica__c`                                                                |
+| RSO Details | Settlement Number                        | `col_bmcrf_settlement_number__c`               | Not in the sheet                                                                        |
+| RSO CCPP    | CBS Observation / CBS OBS Question **?** | `cbs_observation` / `ccpp_cbs_observation`     | The "ROS CCPP" sheet has the reverse; the "Mapping Sheet by Nikita" agrees with the API |
+| LFP landing | Reception Date                           | Not returned                                   | `col_bmcrf_reception_date_time__c`                                                      |
+| LFP Details | Tax Id **?**                             | `col_bmcrf_tax_id__c`                          | API name `BMCRF_Tax_ID__c`, but the column given is `BMCRF_CUIT_Formula__c`             |
+| LFP Details | Application - Settlement                 | `col_bmcrf_settlement_date__c` (guess)         | `col_bmcrf_pre_settlement_number__c`                                                    |
+| LFP Details | High Priority, Total Price               | Returned                                       | Listed, marked "missing on page"                                                        |
+| LFP CCPP    | Transportista                            | `col_bmcrf_transportista__c`                   | `col_bmcrf_vendor_name__c`                                                              |
+| LFP CCPP    | CBS Observation / CBS Obs Questions      | `cbs_observation` / `ccpp_cbs_observation`     | The reverse (both sheets agree)                                                         |
+| LFP CCPP    | Toneladas **?**                          | `col_bmcrf_tn_soe__c`                          | API name `BMCRF_TN_SOE__c`, column written as `col_bmcrf_km_soe__c` (typo?)             |
 
 The sheet confirms these guesses: RSO Details CUIT (`col_bmcrf_cuit_formula__c`) and Total Price
 (`col_bmcrf_ccpp_total__c`); LFP AB (`col_bmcrf_vendor_ab_number__c`); LFP CCPP TAX ID
@@ -66,13 +65,12 @@ open. Freight Processing's sheets are unchanged.
 ## Rosario GO: `tbl_ros_invoice`, `tbl_ros_ccpp`
 
 **Landing columns:** Invoice ID `col_name`, Email Reception Date, Status, 1° / 2° invoice, Country
-Station `col_bmcrf_country_stations__c`, Vendor Name, CUIT `col_bmcrf_cuit__c`.
+Station `col_bmcrf_country_stations__c`, Vendor Name, CUIT `col_bmcrf_cuit_formula__c` (confirmed by Anurag, Dec 28).
 
 **Details tab.** Every label maps to a same-named column except these:
 
 | Figma label                       | Column used                                    | Question                                                                                                                                                         |
 | --------------------------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| CUIT                              | `col_bmcrf_cuit_formula__c`                    | FP's sheet uses the formula column on Details and `col_bmcrf_cuit__c` on the landing page. Same here?                                                            |
 | Total Price                       | `col_bmcrf_ccpp_total__c`                      | Same as FP. Confirm.                                                                                                                                             |
 | Change Owner                      | `col_ownerid`                                  | Figma shows a team name ("VIP Team"); the column holds a Salesforce id. Is there a name column, or a table to look it up in? FP and LATAM have the same gap.     |
 | Commercial                        | `col_bmcrf_is_commercial_approval_required__c` | **Weakest guess.** Figma shows Yes/No; no column is named "commercial".                                                                                          |
@@ -119,7 +117,7 @@ list. It was based on an older 24-column draft.) The headers that no column matc
 | Item                                                                                           | What the code does                                                                                                                                                  |
 | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Landing "Reception Date" gives the API name instead of a column                                | Uses `col_bmcrf_reception_date_time__c`                                                                                                                             |
-| CUIT: `BMCRF_CUIT__c` on the landing page, `BMCRF_CUIT_Formula__c` on Details                  | Follows the sheet (different columns)                                                                                                                               |
+| CUIT: `BMCRF_CUIT__c` on the landing page, `BMCRF_CUIT_Formula__c` on Details                  | Uses `col_bmcrf_cuit_formula__c` on both (Anurag, Dec 28). The FP search vector still has `col_bmcrf_cuit__c`; the data team needs to rebuild it                    |
 | CCPP "Tarifa Unitaria Difference" and "Tarifa Unitaria FC" both map to `BMCRF_UnitPrice_FC__c` | Follows the sheet, so both show the same value. Rosario's Figma suggests `col_bmcrf_price_difference__c`, which LATAM now uses. Confirm and FP changes in one line. |
 | Details shows "Invoice Subtotal with Tax" twice, with different sample values                  | Maps it once, as the sheet does                                                                                                                                     |
 | Status is a Figma landing column but not in the sheet                                          | Added as `status` (`col_bmcrf_status__c`)                                                                                                                           |

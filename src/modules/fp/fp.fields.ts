@@ -23,7 +23,8 @@ export const FP_LIST_FIELDS = [
   { key: "secondInvoiceNumber", column: "col_bmcrf_2_invoice_number__c", type: "text" },
   { key: "countryStation", column: "col_bmcrf_country_stations__c", type: "text" },
   { key: "vendorName", column: "col_bmcrf_vendor_name__c", type: "text" },
-  { key: "cuit", column: "col_bmcrf_cuit__c", type: "text" },
+  // The sheet says BMCRF_CUIT__c; corrected to the formula column by Anurag Nimkar (Dec 28).
+  { key: "cuit", column: "col_bmcrf_cuit_formula__c", type: "text" },
   // TODO(mapping): Status is a column on the Figma landing table but not in the sheet.
   {
     key: "status",
@@ -70,7 +71,6 @@ export const FP_DETAIL_FIELDS = [
   { key: "invoiceId", column: "col_name", type: "text" },
   { key: "firstInvoiceNumber", column: "col_bmcrf_1_invoice_number__c", type: "text" },
   { key: "secondInvoiceNumber", column: "col_bmcrf_2_invoice_number__c", type: "text" },
-  // TODO(mapping): the landing sheet uses BMCRF_CUIT__c, the Details sheet BMCRF_CUIT_Formula__c.
   { key: "cuit", column: "col_bmcrf_cuit_formula__c", type: "text" },
   { key: "vendorLegalName", column: "col_bmcrf_vendor_name__c", type: "text" },
   { key: "invoiceDate", column: "col_bmcrf_invoice_date__c", type: "date" },
